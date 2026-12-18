@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "note": "شرائح البنك لكل جهة (tenant). نوع المحتوى × المجال. الجهة بتشوف اللي يخصها بس.",
+  "defaults": {
+    "register": "green",
+    "limit": 24,
+    "maxPerSector": 6
+  },
+  "sectorAliases": {
+    "Row Seven — إعلام ومؤسسات": "row7",
+    "تقنية وبرمجيات": "tech",
+    "تجارة إلكترونية": "ecommerce"
+  },
+  "tenants": {
+    "row7": {
+      "name": "Row Seven — إعلام ومؤسسات",
+      "domains": ["media"],
+      "contentTypes": ["institutional", "social", "ads", "support"],
+      "defaultContentType": "institutional",
+      "register": "white"
+    },
+    "tech": {
+      "name": "شركة برمجيات",
+      "domains": ["tech"],
+      "contentTypes": ["ux", "support", "institutional"],
+      "defaultContentType": "ux",
+      "register": "white"
+    },
+    "ecommerce": {
+      "name": "متجر إلكتروني",
+      "domains": ["ecommerce", "retail"],
+      "contentTypes": ["social", "ads", "support", "ux"],
+      "defaultContentType": "social",
+      "register": "green"
+    }
+  }
+}
