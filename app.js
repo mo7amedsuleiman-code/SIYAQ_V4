@@ -90,7 +90,7 @@
 
   function bankLimit() {
     const t = tenantSlice();
-    return (tenants && tenants.defaults && tenants.defaults.limit) || (t && t.limit) || 24;
+    return (tenants && tenants.defaults && tenants.defaults.limit) || (t && t.limit) || 10;
   }
 
   const $ = (id) => document.getElementById(id);
