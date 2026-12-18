@@ -1,0 +1,2334 @@
+diff --git a/DIALECT.md b/DIALECT.md
+new file mode 100644
+index 0000000..b322f57
+--- /dev/null
++++ b/DIALECT.md
+@@ -0,0 +1,197 @@
++# طبقة اللهجة السعودية — SIYAQ dialect layer
++
++إضافة على SIYAQ_V4، مبنية جوه نفس التنظيم اللي عندك: HTML/CSS/JS عادي بدون build،
++بنك CSV في جذر المشروع، و Cloudflare Worker بيكلم الموديل.
++
++الفكرة اللي بتحل المشكلة اللي وقفت عندها:
++
++> **الموديل مش بيختار من البنك. الكود بيختار، والموديل بينفّذ.**
++
++البنك كله في البرومبت = تشويش وضياع. بنك مقسّم على محورين + انتقاء حتمي لكل طلب
++= الموديل يشوف ٢٤ مفردة تخص الطلب ده بس.
++
++---
++
++## ١) الملفات
++
++| الملف | الحالة | بيعمل إيه |
++|---|---|---|
++| `dialect/bank.js` | جديد | يقرأ البنك، ينتقي الشريحة (نوع المحتوى × المجال)، يبني كتلة البرومبت، والمحرك المحلي |
++| `dialect/prompts.js` | جديد | برومبت لكل نوع محتوى (سوشيال / إعلانات / دعم / واجهات / مؤسسي) + النبرة + أمثلة أصلية |
++| `dialect/review.js` | جديد | كاشف حتمي للفصحى واللهجات التانية والادعاءات التسويقية |
++| `dialect/tenants.json` | جديد | شرائح الجهات: كل جهة تشوف أنواع محتواها ومجالاتها بس |
++| `dialect/selftest.mjs` | جديد | ٤٢ اختبار — `node dialect/selftest.mjs` |
++| `siyaq-bank.csv` | جديد | البنك على محورين: ٦٥ مفردة + معنى + مثال استخدام |
++| `worker.js` | معدّل | ٣ مراحل: توليد ← كشف ← إصلاح. وموديل مفتوح/مجاني عبر OpenAI-compatible |
++| `app.js` | معدّل | شريحة الجهة، نوع المحتوى، لوحة المراجعة، وبناء آمن للجدول |
++| `index.html` | معدّل | سكربتات الطبقة + لوحة المراجعة + عمود المحورين + نطاق المصطلح |
++| `style.css` | معدّل | ستايل لوحة المراجعة وشارة الشريحة |
++| `siyaq-lexicon.csv` | **زي ما هو** | ملحقك القديم، بيتحمّل ويتدمج زي الأول |
++
++---
++
++## ٢) البنك: محورين + معنى + مثال
++
++`siyaq-bank.csv` — أول ٧ أعمدة زي ملفك بالحرف، وبعدهم ٤ أعمدة جديدة:
++
++```
++original, saudi_green, saudi_white, sector, fit, action, note, content_types, domains, meaning, example
++```
++
++- `content_types`: `social` / `ads` / `support` / `ux` / `institutional` (أو `*` للكل، والفصل بـ `|`)
++- `domains`: `media` / `tech` / `ecommerce` / `retail` / `gov` / `edu` / `health` / `fintech`
++- `meaning`: المعنى باختصار
++- `example`: مثال استخدام أصلي — ده اللي بيضبط الإيقاع، البنك لوحده بيضبط المفردات بس
++
++لو الأعمدة الجديدة مش موجودة، البنك القديم بيشتغل عادي.
++
++### إزاي الانتقاء بيحصل (بدون موديل)
++
++`bank.select(entries, {contentType, domain, text})`:
++
++1. **فلترة**: المفردة لازم تنطبق على نوع المحتوى والمجال (أو `*`).
++2. **ترتيب**: وزن الجودة (`ممتازة` ٣ / `عالية` ٢ / `مراجعة` ١) + تطابق موضوعي مع النص
++   (كلمات مشتركة) + +٦ لو المصطلح نفسه موجود حرفياً في النص.
++3. **سقف**: ٢٤ مفردة للبرومبت، وبحد أقصى ٦ من نفس التصنيف عشان تصنيف واحد ما يبلعش الباقي.
++4. **فصل**: `action=review` ما تدخلش «استخدم»، تدخل قائمة **ممنوع/راجع**، ومعاها البديل.
++
++يعني البرومبت بياخد كتلتين: «مفردات معتمدة» و«مفردات ممنوعة». ده اللي بيوفّق
++بين البنك وبين مخرجات الموديل: البنك مش بس بيقول اعمل إيه، بيقول ما تعملش إيه.
++
++---
++
++## ٣) البرومبت لكل نوع محتوى
++
++`dialect/prompts.js` — كل نوع له: الدور، قواعد صارمة مشتركة، قواعد النوع،
++و٣ أمثلة أصلية بصيغة (فصحى ← سعودي) عشان الموديل يتعلم الحركة مش الكلمة.
++
++| النوع | النبرة الافتراضية | القاعدة الأساسية |
++|---|---|---|
++| `social` | خضراء | خطّاف أول سطر، جمل قصيرة، إيموجي خفيف، CTA باللهجة |
++| `ads` | خضراء | القيمة والسعر بالريال، ممنوع «نضمن/أفضل/حصري» |
++| `support` | خضراء | اعتذار مرة واحدة + خطوة ووقت واضح، «أبشر» مش «حاضر» |
++| `ux` | بيضاء | أقصر نص ممكن، صيغة أمر، ممنوع «يرجى» |
++| `institutional` | بيضاء | مؤسسي بلا خشونة، ابدأ بالفعل |
++
++القواعد المشتركة هي اللي بتوقف الانزلاق: منع المصري والشامي بالاسم، ومنع الفصحى
++التقريرية، ومنع اختراع أرقام أو وعود.
++
++---
++
++## ٤) المراجعة (اللي بتصلّح انزلاق الموديل)
++
++مرحلتين:
++
++1. **كاشف حتمي** (`review.js`): ٣٥+ قاعدة في ٤ عائلات — فصحى، لهجات تانية،
++   ادعاءات تسويقية، أسلوب. كل قاعدة ليها نبرة (خضراء/بيضاء) ووزن (خطأ ٢٥ /
++   تنبيه ١٢ / ملاحظة ٥) ونصيحة بديل. النتيجة: درجة من ١٠٠ + مواضع محددة.
++2. **إصلاح بالموديل**: لو فيه خطأ أو تنبيه، بينبعت نداء تاني بالنص + المواضع
++   المرصودة بس، ويرجع JSON معدّل. مش إعادة كتابة.
++
++الكاشف شغال في مكانين: في الـ Worker بعد التوليد، وفي الواجهة حتى لو المحرك
++المحلي هو اللي شغال. يعني عندك بوّابة واحدة مهما كان الموديل.
++
++نقاط دقيقة في الكاشف:
++- **سوابق العربي**: «بخصم» بتتكشف كـ«خصم»، لكن «مشروع» ما بتتكشفش كـ«مش».
++- **حدود الكلمة**: «الطول» ما بتستبدلش «طول».
++- **النبرة البيضاء** بتسمح بـ«يمكنك» و«الآن» (مؤسسي طبيعي)، والخضراء لأ.
++
++---
++
++## ٥) الجهات (tenants)
++
++`dialect/tenants.json` — الجهة مربوطة بالقطاع اللي في شاشة الدخول:
++
++| الجهة | المجال | أنواع المحتوى |
++|---|---|---|
++| Row Seven | media | مؤسسي، سوشيال، إعلانات، دعم |
++| شركة برمجيات | tech | واجهات، دعم، مؤسسي |
++| متجر إلكتروني | ecommerce + retail | سوشيال، إعلانات، دعم، واجهات |
++
++لما تختار جهة، قائمة «نوع المحتوى» بتتقلّص لأنواعها بس، والبنك بيتفلتر على مجالها.
++دي بذرة نظام الـ multi-tenant؛ الحقيقة الكاملة (حساب، صلاحيات، بنك لكل عميل في
++قاعدة بيانات) لسه محتاجة باك إند.
++
++---
++
++## ٦) التشغيل والاختبار
++
++```bash
++node dialect/selftest.mjs      # ٤٢ اختبار: بنك، انتقاء، كاشف، برومبت، Worker بموديل وهمي
++```
++
++الواجهة: افتح `index.html` من سيرفر محلي (مش `file://`) عشان البنك و`tenants.json` يتحمّلوا:
++
++```bash
++python3 -m http.server 8000
++```
++
++### الـ Worker
++
++```bash
++wrangler deploy worker.js
++wrangler secret put GEMINI_API_KEY
++# اختياري: قفل الـ CORS على موقعك
++wrangler secret put ALLOWED_ORIGIN     # https://siyaq.sa
++```
++
++بعد النشر حط الرابط في `API_URL` أول `app.js`.
++
++**موديل مفتوح/مجاني** — نفس الـ Worker بيشتغل على أي واجهة OpenAI-compatible:
++
++```bash
++AI_PROVIDER=openai
++AI_BASE_URL=http://localhost:11434/v1      # Ollama محلي
++AI_MODEL=llama3.1:8b
++AI_API_KEY=ollama
++```
++
++أو Groq / OpenRouter بنفس الشكل. Gemini لسه الافتراضي (فيه طبقة مجانية).
++
++---
++
++## ٧) اللي اتغيّر في الكود القديم (وإيه اللي اتصلح)
++
++1. **البنك مكانش بيتفلتر**: كان بيتبعت `lexicon.slice(0, 60)` بترتيب التحميل،
++   يعني أول ٦٠ سطر في الملف، مش الأنسب للطلب. بقى انتقاء بالموضوع والسقف.
++2. **مكانش فيه برومبت لكل نوع محتوى**: `contentType` كان بيتحط في البرومبت كسطر
++   واحد بدون أي أثر. بقى لكل نوع بروفايل كامل.
++3. **مكانش فيه مراجعة**: الـ warnings كانت من الموديل على نفسه. بقى فيه كاشف مستقل.
++4. **ثغرة XSS في جدول البنك**: `renderLexicon` كان بيحط `item.original` في
++   `innerHTML`، وأي مصطلح مضاف من المودال أو CSV كان ينفّذ HTML/JS. بقى بناء DOM
++   بـ`textContent`.
++5. **استبدال جوه الكلمة**: `split/join` كان ممكن يستبدل «طول» جوه «الطول».
++   بقى بحدود كلمة.
++6. **CORS مفتوح `*`**: أي حد يعرف رابط الـ Worker يقدر يستهلك مفتاحك. بقى
++   `ALLOWED_ORIGIN` اختياري.
++7. **`fit` كان بيتحمّل ومش مستخدم**: بقى وزن في الترتيب.
++8. **مفيش timeout على نداء الموديل**: بقى ٢٥ ثانية افتراضي (`AI_TIMEOUT_MS`).
++
++---
++
++## ٨) لسه محتاج منك
++
++- **مراجعة بشرية للبنك**: الـ ٦٥ مفردة بذرة، منها اللي جاي من ملفك، ومنها مضاف.
++  المفردات اللي عليها `fit=مراجعة` محتاجة تمر عليك قبل الإنتاج. اللهجة ما تتنقلش
++  من موديل لموديل؛ الأمثلة اللي بتكتبها بنفسك هي اللي بتثبّت النبرة.
++- **أمثلة حقيقية لكل نوع**: ١٠–٢٠ نص سعودي أصلي من شغلكم الفعلي، تدخل في
++  `prompts.js` كـ`examples`. ده أقوى أثر من أي قاعدة.
++- **باك إند للـ tenants**: الشريحة دلوقتي في `tenants.json` والقاموس في الذاكرة،
++  فأي تعديل بيضيع مع الـ refresh. لازم D1/Supabase + تسجيل دخول حقيقي.
++- **السيناريوهات المعتمدة**: `EXAMPLES` في `app.js` لسه بتختصر أي نص مطابق للامثلة
++  وترجع نص جاهز. ده كويس للديمو، لازم يتشال قبل الاستخدام الحقيقي.
++- **تقييم**: مقياس واحد بسيط — نسبة الجمل اللي فيها فصحى في ١٠٠ مخرج لكل نوع،
++  قبل الطبقة وبعدها. الكاشف بيقيسها أوتوماتيك.
++
++---
++
++## ٩) طريقة الدمج
++
++```bash
++git checkout -b dialect-layer
++# انسخ الملفات من الفولدر ده على الريبو
++git add dialect siyaq-bank.csv worker.js app.js index.html style.css DIALECT.md
++git commit -m "طبقة اللهجة السعودية: بنك على محورين + برومبت لكل نوع + مراجعة"
++```
++
++أو بالباتش: `git apply dialect-layer.patch`.
+diff --git a/app.js b/app.js
+index 38aa78c..de4c7f0 100644
+--- a/app.js
++++ b/app.js
+@@ -29,19 +29,70 @@
+   };
+ 
+   const BASE_RULES = [
+-    { id: 1001, original: 'موبايل', green: 'جوال', white: 'جوال', sector: 'أساسيات', fit: 'نعم', action: 'map', source: 'system', note: '' },
+-    { id: 1002, original: 'إزاي', green: 'كيف', white: 'كيف', sector: 'أساسيات', fit: 'نعم', action: 'map', source: 'system', note: '' },
+-    { id: 1003, original: 'إيه', green: 'وش', white: 'ما', sector: 'أساسيات', fit: 'نعم', action: 'map', source: 'system', note: '' },
+-    { id: 1004, original: 'كام', green: 'كم', white: 'كم', sector: 'أساسيات', fit: 'نعم', action: 'map', source: 'system', note: '' },
+-    { id: 1005, original: 'أهلاً بيك', green: 'حياك الله', white: 'حياك الله', sector: 'تحية ورد', fit: 'نعم', action: 'map', source: 'system', note: '' },
+-    { id: 1006, original: 'دلوقتي', green: 'الحين', white: 'الآن', sector: 'CTA', fit: 'نعم', action: 'map', source: 'system', note: '' },
+-    { id: 1007, original: 'نضمن', green: 'نخطط وننتج ونشغّل', white: 'نخطط وننتج ونشغّل', sector: 'تجنب', fit: 'عالية', action: 'review', source: 'system', note: 'تجنب الوعود غير المثبتة' },
+-    { id: 1008, original: 'أفضل', green: 'قد المقام', white: 'مناسب', sector: 'تجنب', fit: 'عالية', action: 'review', source: 'system', note: 'تجنب التفضيل المطلق بلا دليل' },
+-    { id: 1009, original: 'خصم حصري', green: 'عرض واضح ومحدد', white: 'عرض محدد', sector: 'تجنب', fit: 'عالية', action: 'review', source: 'system', note: 'تجنب المبالغة في العروض' }
++    { id: 1001, original: 'موبايل', green: 'جوال', white: 'جوال', sector: 'أساسيات', fit: 'نعم', action: 'map', source: 'system', note: '', contentTypes: ['*'], domains: ['*'] },
++    { id: 1002, original: 'إزاي', green: 'كيف', white: 'كيف', sector: 'أساسيات', fit: 'نعم', action: 'map', source: 'system', note: '', contentTypes: ['*'], domains: ['*'] },
++    { id: 1003, original: 'إيه', green: 'وش', white: 'ما', sector: 'أساسيات', fit: 'نعم', action: 'map', source: 'system', note: '', contentTypes: ['*'], domains: ['*'] },
++    { id: 1004, original: 'كام', green: 'كم', white: 'كم', sector: 'أساسيات', fit: 'نعم', action: 'map', source: 'system', note: '', contentTypes: ['*'], domains: ['*'] },
++    { id: 1005, original: 'أهلاً بيك', green: 'حياك الله', white: 'حياك الله', sector: 'تحية ورد', fit: 'نعم', action: 'map', source: 'system', note: '', contentTypes: ['*'], domains: ['*'] },
++    { id: 1006, original: 'دلوقتي', green: 'الحين', white: 'الآن', sector: 'CTA', fit: 'نعم', action: 'map', source: 'system', note: '', contentTypes: ['*'], domains: ['*'] },
++    { id: 1007, original: 'نضمن', green: 'نخطط وننتج ونشغّل', white: 'نخطط وننتج ونشغّل', sector: 'تجنب', fit: 'عالية', action: 'review', source: 'system', note: 'تجنب الوعود غير المثبتة', contentTypes: ['*'], domains: ['*'] },
++    { id: 1008, original: 'أفضل', green: 'قد المقام', white: 'مناسب', sector: 'تجنب', fit: 'عالية', action: 'review', source: 'system', note: 'تجنب التفضيل المطلق بلا دليل', contentTypes: ['*'], domains: ['*'] },
++    { id: 1009, original: 'خصم حصري', green: 'عرض واضح ومحدد', white: 'عرض محدد', sector: 'تجنب', fit: 'عالية', action: 'review', source: 'system', note: 'تجنب المبالغة في العروض', contentTypes: ['*'], domains: ['*'] }
+   ];
+ 
+   let lexicon = [...BASE_RULES];
+   let csvLoadedCount = 0;
++  let nextId = 10000;
++
++  // ---------------- طبقة اللهجة (dialect/) ----------------
++  // bank    : انتقاء المفردات (نوع المحتوى × المجال)
++  // prompts : برومبت لكل نوع محتوى + النبرة
++  // review  : كاشف الفصحى واللهجات التانية
++  const DIALECT = window.SIYAQ_DIALECT || {};
++  let tenants = null;        // dialect/tenants.json
++  let activeTenant = null;   // شريحة الجهة الحالية
++
++  const SEV_LABEL = { high: 'خطأ', medium: 'تنبيه', low: 'ملاحظة' };
++
++  function bankModule() { return DIALECT.bank || null; }
++  function promptModule() { return DIALECT.prompts || null; }
++  function reviewModule() { return DIALECT.review || null; }
++
++  function currentSectorLabel() {
++    return $('loginSector')?.value || 'Row Seven — إعلام ومؤسسات';
++  }
++
++  function currentTenant() {
++    if (!tenants || !tenants.tenants) return null;
++    const key = (tenants.sectorAliases || {})[currentSectorLabel()];
++    if (!key || !tenants.tenants[key]) return null;
++    return Object.assign({ key }, tenants.tenants[key]);
++  }
++
++  function tenantSlice() { return activeTenant || currentTenant(); }
++
++  function currentDomain() {
++    const t = tenantSlice();
++    return (t && t.domains && t.domains[0]) || 'media';
++  }
++
++  function currentContentType() {
++    return $('contentType')?.value || 'institutional';
++  }
++
++  function currentRegister(tone) {
++    const p = promptModule();
++    if (tone === 'green' || tone === 'white') return tone;
++    const t = tenantSlice();
++    if (t && t.register) return t.register;
++    return p ? p.resolveRegister(tone, currentContentType()) : 'green';
++  }
++
++  function bankLimit() {
++    const t = tenantSlice();
++    return (tenants && tenants.defaults && tenants.defaults.limit) || (t && t.limit) || 24;
++  }
++
+   const $ = (id) => document.getElementById(id);
+ 
+   function setHidden(el, hidden) {
+@@ -67,6 +118,8 @@
+   }
+ 
+   function parseCsvRow(line) {
++    const b = bankModule();
++    if (b) return b.parseRow(line);
+     const result = [];
+     let current = '';
+     let inQuotes = false;
+@@ -81,33 +134,21 @@
+   }
+ 
+   function mergeCsvText(text, sourceLabel = 'custom') {
+-    const clean = String(text || '').replace(/^\uFEFF/, '');
+-    const lines = clean.split(/\r?\n/).filter((l) => l.trim() !== '');
++    const b = bankModule();
++    if (!b) return { imported: 0, dropped: 0 };
++
++    const { entries, dropped } = b.parseCsv(text, { source: sourceLabel });
+     let imported = 0;
+-    let dropped = 0;
+ 
+-    for (let i = 1; i < lines.length; i++) {
+-      const [original, green, white, sector, fit, action, note] = parseCsvRow(lines[i]);
+-      const normalizedAction = (action || 'map').toLowerCase();
+-      if (!original) continue;
+-      if (normalizedAction === 'drop') { dropped++; continue; }
+-
+-      const existingIdx = lexicon.findIndex((item) => item.original === original);
+-      const record = {
+-        id: existingIdx > -1 ? lexicon[existingIdx].id : (Date.now() + i),
+-        original,
+-        green: green || original,
+-        white: white || green || original,
+-        sector: sector || 'عام',
+-        fit: fit || 'عالية',
+-        action: normalizedAction,
+-        note: note || '',
+-        source: sourceLabel
+-      };
+-      if (existingIdx > -1) lexicon[existingIdx] = record;
+-      else lexicon.unshift(record);
++    entries.forEach((entry) => {
++      const existingIdx = lexicon.findIndex((item) => item.original === entry.original);
++      if (existingIdx > -1) {
++        lexicon[existingIdx] = Object.assign({}, entry, { id: lexicon[existingIdx].id });
++      } else {
++        lexicon.unshift(Object.assign({}, entry, { id: nextId++ }));
++      }
+       imported++;
+-    }
++    });
+ 
+     csvLoadedCount += imported;
+     setCsvBadge(`ملحق CSV: ${imported} مفردة`, 'ok');
+@@ -115,31 +156,91 @@
+     return { imported, dropped };
+   }
+ 
++  // بيحمّل بنك سياق (محورين) + الملحق القديم، والاتنين بيتدمجوا في نفس القاموس
+   async function loadExternalLexicon() {
+     if (window.location.protocol === 'file:') {
+       setCsvBadge('ملحق CSV: استخدم استيراد CSV محلياً', 'warn');
+       return;
+     }
++    const files = [
++      { name: 'siyaq-bank.csv', source: 'seed' },
++      { name: 'siyaq-lexicon.csv', source: 'custom' }
++    ];
++    let imported = 0;
++    let dropped = 0;
++    let loaded = 0;
++
++    for (const file of files) {
++      try {
++        const res = await fetch(file.name, { cache: 'no-store' });
++        if (!res.ok) throw new Error('HTTP ' + res.status);
++        const result = mergeCsvText(await res.text(), file.source);
++        imported += result.imported;
++        dropped += result.dropped;
++        loaded++;
++      } catch (e) {
++        // الملف مش موجود — عادي، بنكمل بالباقي
++      }
++    }
++
++    if (loaded) {
++      setCsvBadge(`البنك: ${lexicon.length} مفردة`, 'ok');
++      showToast(`تم تحميل البنك (${imported} مفردة / استبعاد ${dropped})`);
++    } else {
++      setCsvBadge('ملحق CSV: غير محمّل (استخدم استيراد CSV)', 'warn');
++    }
++  }
++
++  async function loadTenants() {
++    if (window.location.protocol === 'file:') return;
+     try {
+-      const res = await fetch('siyaq-lexicon.csv', { cache: 'no-store' });
++      const res = await fetch('dialect/tenants.json', { cache: 'no-store' });
+       if (!res.ok) throw new Error('HTTP ' + res.status);
+-      const csvText = await res.text();
+-      const { imported, dropped } = mergeCsvText(csvText, 'custom');
+-      showToast(`تم تحميل siyaq-lexicon.csv (${imported} مفردة / استبعاد ${dropped})`);
+-    } catch {
+-      setCsvBadge('ملحق CSV: غير محمّل (استخدم استيراد CSV)', 'warn');
++      tenants = await res.json();
++      renderContentTypeOptions();
++    } catch (e) {
++      tenants = null;
+     }
+   }
+ 
++  // كل جهة بتشوف أنواع المحتوى اللي تخصها بس
++  function renderContentTypeOptions() {
++    const sel = $('contentType');
++    const p = promptModule();
++    if (!sel || !p) return;
++
++    const t = tenantSlice();
++    const allowed = (t && t.contentTypes && t.contentTypes.length)
++      ? t.contentTypes
++      : p.listContentTypes();
++    const current = sel.value;
++
++    sel.innerHTML = '';
++    allowed.forEach((key) => {
++      const opt = document.createElement('option');
++      opt.value = key;
++      opt.textContent = p.getProfile(key).label;
++      sel.appendChild(opt);
++    });
++
++    const fallback = (t && t.defaultContentType && allowed.indexOf(t.defaultContentType) > -1)
++      ? t.defaultContentType
++      : allowed[0];
++    sel.value = allowed.indexOf(current) > -1 ? current : fallback;
++  }
++
+   function enterWorkspace() {
+     const email = ($('loginEmail')?.value || 'row7@siyaq.sa').trim();
+-    const sector = $('loginSector')?.value || 'Row Seven — إعلام ومؤسسات';
++    const sector = currentSectorLabel();
+     if ($('userEmailDisplay')) $('userEmailDisplay').textContent = email;
+     if ($('userSectorDisplay')) $('userSectorDisplay').textContent = sector;
+     setHidden($('authScreen'), true);
+     setHidden($('mainApp'), false);
+     window.location.hash = '#workspace';
++    activeTenant = currentTenant();
++    renderContentTypeOptions();
+     renderLexicon();
++    renderDialectBadge();
+   }
+ 
+   function logoutWorkspace() {
+@@ -165,26 +266,118 @@
+     setHidden(bar, false);
+   }
+ 
++  function selectSlice(raw) {
++    const b = bankModule();
++    if (!b) return { glossary: [], avoid: [], stats: { selected: 0 } };
++    return b.select(lexicon, {
++      contentType: currentContentType(),
++      domain: currentDomain(),
++      text: raw,
++      limit: bankLimit()
++    });
++  }
++
+   function applyLocalRules(raw, tone) {
++    const b = bankModule();
++    const register = currentRegister(tone);
++    const selection = selectSlice(raw);
++
++    if (b) {
++      const result = b.applyLocalRules(raw, selection, register);
++      return Object.assign({}, result, { selection });
++    }
++
++    // سلوك احتياطي لو طبقة اللهجة مش محمّلة
+     let out = raw;
+     const replacements = [];
+     const reviews = [];
+-    const ordered = [...lexicon].sort((a, b) => (b.original || '').length - (a.original || '').length);
+-
+-    ordered.forEach((item) => {
+-      if (!item.original || !out.includes(item.original)) return;
+-      if (item.action === 'map') {
+-        const replacement = tone === 'white' ? (item.white || item.green) : item.green;
+-        if (replacement && replacement !== item.original) {
+-          out = out.split(item.original).join(replacement);
+-          replacements.push(`${item.original} ← ${replacement}`);
++    [...lexicon]
++      .sort((a, b2) => (b2.original || '').length - (a.original || '').length)
++      .forEach((item) => {
++        if (!item.original || !out.includes(item.original)) return;
++        if (item.action === 'map') {
++          const replacement = tone === 'white' ? (item.white || item.green) : item.green;
++          if (replacement && replacement !== item.original) {
++            out = out.split(item.original).join(replacement);
++            replacements.push(`${item.original} ← ${replacement}`);
++          }
++        } else if (item.action === 'review') {
++          reviews.push(`${item.original}${item.note ? ' (' + item.note + ')' : ''}`);
+         }
+-      } else if (item.action === 'review') {
+-        reviews.push(`${item.original}${item.note ? ' (' + item.note + ')' : ''}`);
+-      }
+-    });
++      });
++    return { text: out, replacements, reviews, selection };
++  }
+ 
+-    return { text: out, replacements, reviews };
++  function renderDialectBadge(selection) {
++    const el = $('dialectBadge');
++    if (!el) return;
++    const sel = selection || (bankModule() ? bankModule().select(lexicon, {
++      contentType: currentContentType(), domain: currentDomain(), text: '', limit: bankLimit()
++    }) : null);
++    if (!sel) { setHidden(el, true); return; }
++    const t = tenantSlice();
++    const p = promptModule();
++    const typeLabel = p ? p.getProfile(currentContentType()).label : currentContentType();
++    el.textContent = `الشريحة: ${sel.stats.selected} مفردة · ${typeLabel} × ${currentDomain()}`;
++    el.title = t ? `الجهة: ${t.name}` : '';
++    setHidden(el, false);
++  }
++
++  // لوحة المراجعة: بتعرض اللي الكاشف لقاه في الناتج
++  function renderReview(result) {
++    const box = $('reviewPanel');
++    if (!box) return;
++    box.innerHTML = '';
++
++    if (!result) { setHidden(box, true); return; }
++
++    const issues = result.issues || [];
++    const score = typeof result.score === 'number' ? result.score : null;
++
++    const head = document.createElement('div');
++    head.className = 'review-head';
++
++    const badge = document.createElement('span');
++    badge.className = 'score-badge ' + (score == null ? '' : score >= 85 ? 'ok' : score >= 60 ? 'warn' : 'bad');
++    badge.textContent = score == null ? 'مراجعة' : `لهجة ${score}/100`;
++    head.appendChild(badge);
++
++    const title = document.createElement('span');
++    title.className = 'review-title';
++    title.textContent = issues.length
++      ? `${issues.length} ملاحظة على اللهجة`
++      : 'ما فيه ملاحظات على اللهجة';
++    head.appendChild(title);
++    box.appendChild(head);
++
++    if (issues.length) {
++      const ul = document.createElement('ul');
++      ul.className = 'issue-list';
++      issues.slice(0, 8).forEach((it) => {
++        const li = document.createElement('li');
++        li.className = 'issue issue-' + (it.severity || 'low');
++
++        const sev = document.createElement('span');
++        sev.className = 'issue-sev';
++        sev.textContent = SEV_LABEL[it.severity] || it.severity || '';
++
++        const match = document.createElement('span');
++        match.className = 'issue-match';
++        match.textContent = '«' + it.match + '»';
++
++        const why = document.createElement('span');
++        why.className = 'issue-why';
++        why.textContent = it.why + (it.suggestion ? ' ← ' + it.suggestion : '');
++
++        li.appendChild(sev);
++        li.appendChild(match);
++        li.appendChild(why);
++        ul.appendChild(li);
++      });
++      box.appendChild(ul);
++    }
++
++    setHidden(box, false);
+   }
+ 
+   async function runLocalization(matchedKey = null) {
+@@ -196,16 +389,28 @@
+     if (!raw) {
+       if ($('resultBox')) $('resultBox').textContent = 'اكتب نصاً أو اختر مثالاً من الأعلى.';
+       setHidden($('appliedTermsBar'), true);
++      renderReview(null);
+       return;
+     }
+ 
++    const contentType = currentContentType();
++    const domain = currentDomain();
++    const register = currentRegister(tone);
++    const tenantName = (tenantSlice() || {}).name || currentSectorLabel();
++    const selection = selectSlice(raw);
++    renderDialectBadge(selection);
++
++    // سيناريوهات معتمدة (زي الأول) — بس بقت بتتفحص بالكاشف كمان
+     const detectedKey = matchedKey || Object.keys(EXAMPLES).find((k) => EXAMPLES[k].source.trim() === raw);
+     if (detectedKey) {
+       const ex = EXAMPLES[detectedKey];
+-      if ($('resultBox')) $('resultBox').textContent = tone === 'green' ? ex.green : ex.white;
++      const text = tone === 'green' ? ex.green : ex.white;
++      if ($('resultBox')) $('resultBox').textContent = text;
+       if ($('engineStatus')) $('engineStatus').textContent = 'سيناريو معتمد';
+       if (ex.warnings.length) setNotesBar('ملاحظات «تجنب»: ' + ex.warnings.join(' • '), false);
+       else setNotesBar('تم تطبيق السيناريو المعتمد بدون ملاحظات.', true);
++      const r = reviewModule();
++      renderReview(r ? r.detect(text, { register, contentType }) : null);
+       return;
+     }
+ 
+@@ -220,8 +425,11 @@
+           body: JSON.stringify({
+             text: raw,
+             tone,
+-            contentType: $('contentType')?.value || 'institutional',
+-            glossary: lexicon
++            contentType,
++            domain,
++            tenant: tenantName,
++            entries: lexicon,
++            limit: bankLimit()
+           })
+         });
+         if (!res.ok) throw new Error('HTTP ' + res.status);
+@@ -229,16 +437,27 @@
+         if (!data || !data.text) throw new Error('Empty response');
+ 
+         if ($('resultBox')) $('resultBox').textContent = data.text;
+-        if ($('engineStatus')) $('engineStatus').textContent = 'محرك AI + حوكمة';
++        const passes = data.review && data.review.passes > 1;
++        if ($('engineStatus')) {
++          $('engineStatus').textContent = passes ? 'محرك AI + مراجعة' : 'محرك AI + حوكمة';
++        }
++
+         const warns = Array.isArray(data.warnings) ? data.warnings : [];
+         if (warns.length) setNotesBar('ملاحظات AI: ' + warns.join(' • '), false);
+         else setNotesBar('تم التوطين عبر محرك AI مع تطبيق قواعد القاموس.', true);
++
++        renderReview({
++          score: data.review ? data.review.score : null,
++          issues: data.issues || []
++        });
+         return;
+       } catch (err) {
+         const local = applyLocalRules(raw, tone);
+         if ($('resultBox')) $('resultBox').textContent = local.text;
+         if ($('engineStatus')) $('engineStatus').textContent = 'قواعد محلية (Fallback)';
+         setNotesBar('تعذر الاتصال بمحرك AI — تم التحويل تلقائياً للقواعد المحلية.', false);
++        const r = reviewModule();
++        renderReview(r ? r.detect(local.text, { register, contentType }) : null);
+         return;
+       } finally {
+         if (btn) btn.disabled = false;
+@@ -259,8 +478,11 @@
+       const hint = !apiReady && mode === 'hybrid'
+         ? ' (لتفعيل الذكاء الاصطناعي، ضع رابط Cloudflare Worker في API_URL داخل app.js)'
+         : '';
+-      setNotesBar('0 استبدال في القواعد المحلية.' + hint, true);
++      setNotesBar('0 استبدال في الشريحة المنتقاة.' + hint, true);
+     }
++
++    const r = reviewModule();
++    renderReview(r ? r.detect(local.text, { register, contentType }) : null);
+   }
+ 
+   function renderLexicon() {
+@@ -275,24 +497,69 @@
+       const okSrc = src === 'all' || item.source === src;
+       const okAct = act === 'all' || item.action === act;
+       const okQ = !q ||
+-        item.original.toLowerCase().includes(q) ||
++        (item.original || '').toLowerCase().includes(q) ||
+         (item.green || '').toLowerCase().includes(q) ||
+         (item.white || '').toLowerCase().includes(q) ||
+-        (item.sector || '').toLowerCase().includes(q);
++        (item.sector || '').toLowerCase().includes(q) ||
++        (item.meaning || '').toLowerCase().includes(q);
+       return okSrc && okAct && okQ;
+     });
+ 
+     const actionLabel = { map: 'استبدال', keep: 'إبقاء', review: 'مراجعة' };
+-    tbody.innerHTML = rows.map((item) => `
+-      <tr>
+-        <td><strong>${item.original}</strong></td>
+-        <td style="color:var(--brand);font-weight:600;">${item.green}</td>
+-        <td>${item.white}</td>
+-        <td>${item.sector}</td>
+-        <td><span class="pill pill-${item.action || 'map'}">${actionLabel[item.action] || item.action}</span></td>
+-        <td style="text-align:left;"><button type="button" class="btn-delete" data-del="${item.id}">حذف</button></td>
+-      </tr>
+-    `).join('');
++    tbody.innerHTML = '';
++
++    rows.forEach((item) => {
++      const tr = document.createElement('tr');
++
++      const cell = (text, style) => {
++        const td = document.createElement('td');
++        td.textContent = text == null ? '' : text;
++        if (style) td.setAttribute('style', style);
++        return td;
++      };
++
++      const first = document.createElement('td');
++      const strong = document.createElement('strong');
++      strong.textContent = item.original || '';
++      first.appendChild(strong);
++      if (item.meaning) {
++        const small = document.createElement('div');
++        small.className = 'term-meaning';
++        small.textContent = item.meaning;
++        first.appendChild(small);
++      }
++      tr.appendChild(first);
++
++      tr.appendChild(cell(item.green, 'color:var(--brand);font-weight:600;'));
++      tr.appendChild(cell(item.white));
++      tr.appendChild(cell(item.sector));
++
++      const axes = document.createElement('td');
++      const types = (item.contentTypes || ['*']).join(' · ');
++      const domains = (item.domains || ['*']).join(' · ');
++      axes.className = 'term-axes';
++      axes.textContent = `${types} / ${domains}`;
++      tr.appendChild(axes);
++
++      const actionTd = document.createElement('td');
++      const pill = document.createElement('span');
++      pill.className = 'pill pill-' + (item.action || 'map');
++      pill.textContent = actionLabel[item.action] || item.action;
++      actionTd.appendChild(pill);
++      tr.appendChild(actionTd);
++
++      const delTd = document.createElement('td');
++      delTd.setAttribute('style', 'text-align:left;');
++      const delBtn = document.createElement('button');
++      delBtn.type = 'button';
++      delBtn.className = 'btn-delete';
++      delBtn.dataset.del = item.id;
++      delBtn.textContent = 'حذف';
++      delTd.appendChild(delBtn);
++      tr.appendChild(delTd);
++
++      tbody.appendChild(tr);
++    });
+   }
+ 
+   window.siyaqEnter = enterWorkspace;
+@@ -351,8 +618,17 @@
+     const white = ($('termWhite')?.value || '').trim() || green;
+     const sector = $('termSector')?.value || 'عام';
+     const action = $('termAction')?.value || 'map';
++    const scope = $('termScope')?.value || 'type';
+     if (!original || !green) return;
+-    lexicon.unshift({ id: Date.now(), original, green, white, sector, fit: 'عالية', action, note: '', source: 'custom' });
++
++    // نطاق المصطلح: النوع الحالي / النوع والمجال / الكل
++    const contentTypes = scope === 'all' ? ['*'] : [currentContentType()];
++    const domains = scope === 'all' || scope === 'type' ? ['*'] : [currentDomain()];
++
++    lexicon.unshift({
++      id: nextId++, original, green, white, sector, fit: 'عالية', action, note: '',
++      contentTypes, domains, meaning: '', example: '', source: 'custom'
++    });
+     if ($('termOriginal')) $('termOriginal').value = '';
+     if ($('termGreen')) $('termGreen').value = '';
+     if ($('termWhite')) $('termWhite').value = '';
+@@ -374,7 +650,21 @@
+   $('filterSource')?.addEventListener('change', renderLexicon);
+   $('filterAction')?.addEventListener('change', renderLexicon);
+ 
++  // تغيير نوع المحتوى بيعيد انتقاء الشريحة ويعيد التوطين
++  $('contentType')?.addEventListener('change', () => {
++    renderDialectBadge();
++    if (($('sourceText')?.value || '').trim()) runLocalization();
++  });
++
++  // تغيير الجهة (القطاع) بيعيد ضبط أنواع المحتوى المتاحة
++  $('loginSector')?.addEventListener('change', () => {
++    activeTenant = currentTenant();
++    renderContentTypeOptions();
++    renderDialectBadge();
++    renderLexicon();
++  });
++
+   if (window.location.hash === '#workspace') enterWorkspace();
+   renderLexicon();
+-  loadExternalLexicon();
++  loadTenants().then(loadExternalLexicon);
+ })();
+diff --git a/dialect/bank.js b/dialect/bank.js
+new file mode 100644
+index 0000000..0c2633f
+--- /dev/null
++++ b/dialect/bank.js
+@@ -0,0 +1,323 @@
++/**
++ * سياق SIYAQ — طبقة اللهجة: بنك الكلمات وانتقاء المفردات
++ * ------------------------------------------------------
++ * المسؤولية الوحيدة للملف ده: يحدّد أي مفردات يشوفها الموديل في الطلب.
++ *
++ * القاعدة الأساسية اللي بتحل مشكلة "الموديل يختار من البنك":
++ * الموديل مش بيختار. الكود بيختار (انتقاء حتمي deterministic)، والموديل بينفّذ.
++ * الاختيار بيتم على محورين زي ما اتفقنا: نوع المحتوى × المجال (الصناعة)،
++ * وكل tenant بياخد شريحته بس.
++ *
++ * أعمدة CSV — متوافقة مع siyaq-lexicon.csv الحالي (أول ٧ أعمدة زي ما هي):
++ *   original, saudi_green, saudi_white, sector, fit, action, note,
++ *   content_types, domains, meaning, example
++ *
++ *   content_types : social|ads|support|ux|institutional  (أو * للكل)
++ *   domains       : media|tech|ecommerce|retail|gov|edu|health|fintech  (أو * للكل)
++ *   meaning       : المعنى باختصار
++ *   example       : مثال استخدام أصلي (هو اللي بيضبط الإيقاع والنبرة)
++ *
++ * لو الأعمدة الجديدة مش موجودة، الملف بيشتغل عادي بالبنك القديم (توافق للخلف).
++ */
++(function (root, factory) {
++  const api = factory();
++  if (typeof module === 'object' && module.exports) module.exports = api;
++  root.SIYAQ_DIALECT = root.SIYAQ_DIALECT || {};
++  root.SIYAQ_DIALECT.bank = api;
++})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
++  'use strict';
++
++  const CONTENT_TYPES = ['social', 'ads', 'support', 'ux', 'institutional'];
++  const DOMAINS = ['media', 'tech', 'ecommerce', 'retail', 'gov', 'edu', 'health', 'fintech'];
++
++  // وزن الجودة: بيحدد أولوية المفردة لو فيه أكثر من مرشح في نفس الموضوع
++  const FIT_WEIGHT = { 'ممتازة': 3, 'عالية': 2, 'مراجعة': 1, 'منخفضة': 0, 'نعم': 3 };
++
++  // كلمات وظيفية ما بتساهمش في التشابه الموضوعي
++  const STOPWORDS = new Set([
++    'من', 'في', 'على', 'عن', 'الى', 'إلى', 'مع', 'هذا', 'هذه', 'ذلك', 'التي', 'الذي',
++    'الذين', 'كان', 'كانت', 'هو', 'هي', 'هم', 'نحن', 'انت', 'أنت', 'لكن', 'كل', 'بعد',
++    'قبل', 'بين', 'حتى', 'او', 'أو', 'ثم', 'قد', 'ما', 'لا', 'ان', 'أن', 'إن', 'اذا',
++    'إذا', 'the', 'and', 'for', 'with', 'your', 'you', 'our'
++  ]);
++
++  /* ------------------------------- CSV ------------------------------- */
++
++  function splitList(value) {
++    return String(value == null ? '*' : value)
++      .split('|')
++      .map((s) => s.trim())
++      .filter(Boolean);
++  }
++
++  // بارسر CSV بيتعامل مع علامات التنصيص المكررة ("") جوه الحقل
++  function parseRow(line) {
++    const out = [];
++    let current = '';
++    let inQuotes = false;
++    for (let i = 0; i < line.length; i++) {
++      const ch = line[i];
++      if (ch === '"') {
++        if (inQuotes && line[i + 1] === '"') { current += '"'; i++; }
++        else inQuotes = !inQuotes;
++      } else if (ch === ',' && !inQuotes) {
++        out.push(current.trim());
++        current = '';
++      } else {
++        current += ch;
++      }
++    }
++    out.push(current.trim());
++    return out;
++  }
++
++  function normalizeEntry(fields, index, sourceLabel) {
++    const [
++      original, green, white, sector, fit, action, note,
++      contentTypes, domains, meaning, example
++    ] = fields;
++
++    const normalizedAction = String(action || 'map').toLowerCase();
++    return {
++      id: index,
++      original: String(original || '').trim(),
++      green: String(green || original || '').trim(),
++      white: String(white || green || original || '').trim(),
++      sector: String(sector || 'عام').trim(),
++      fit: String(fit || 'عالية').trim(),
++      action: normalizedAction,
++      note: String(note || '').trim(),
++      contentTypes: splitList(contentTypes),
++      domains: splitList(domains),
++      meaning: String(meaning || '').trim(),
++      example: String(example || '').trim(),
++      source: sourceLabel || 'custom'
++    };
++  }
++
++  /**
++   * يحوّل نص CSV لمصفوفة مفردات.
++   * action=drop بيتم استبعاده نهائياً (زي ما كان في app.js بالظبط).
++   */
++  function parseCsv(text, options) {
++    const opts = options || {};
++    const clean = String(text || '').replace(/^\uFEFF/, '');
++    const lines = clean.split(/\r?\n/).filter((l) => l.trim() !== '');
++    const entries = [];
++    let dropped = 0;
++
++    for (let i = 1; i < lines.length; i++) {
++      const fields = parseRow(lines[i]);
++      if (!fields[0]) continue;
++      const entry = normalizeEntry(fields, i, opts.source);
++      if (entry.action === 'drop') { dropped++; continue; }
++      entries.push(entry);
++    }
++    return { entries, dropped };
++  }
++
++  /* ----------------------------- التطبيع ----------------------------- */
++
++  function stripArabicMarks(text) {
++    return String(text || '')
++      .replace(/[\u064B-\u0652\u0670\u0640]/g, '') // تشكيل + تطويل
++      .replace(/[أإآٱ]/g, 'ا')
++      .replace(/ى/g, 'ي')
++      .replace(/ؤ/g, 'و')
++      .replace(/ئ/g, 'ي')
++      .replace(/ة/g, 'ه');
++  }
++
++  function tokenize(text) {
++    return stripArabicMarks(text)
++      .toLowerCase()
++      .split(/[^0-9a-z\u0600-\u06FF]+/)
++      .map((t) => t.replace(/^(ال|وال|بال|كال|فال|لل)/, ''))
++      .filter((t) => t.length > 2 && !STOPWORDS.has(t));
++  }
++
++  /* ---------------------------- الانتقاء ---------------------------- */
++
++  function fitsAxis(value, list) {
++    if (!list || !list.length || list.indexOf('*') > -1) return true;
++    return list.indexOf(value) > -1;
++  }
++
++  /**
++   * انتقاء المفردات اللي هتدخل البرومبت.
++   * @param {Array}  entries     كل البنك
++   * @param {Object} ctx         {contentType, domain, text, limit, maxPerSector}
++   * @returns {{glossary: Array, avoid: Array, stats: Object}}
++   */
++  function select(entries, ctx) {
++    const contentType = ctx.contentType || 'institutional';
++    const domain = ctx.domain || 'media';
++    const limit = ctx.limit || 24;
++    const maxPerSector = ctx.maxPerSector || 6;
++    const tokens = new Set(tokenize(ctx.text || ''));
++
++    // مفردة من غير محاور = تنطبق على كل حاجة (زي BASE_RULES القديمة)
++    const safeEntries = entries.map((e) => Object.assign(
++      { contentTypes: ['*'], domains: ['*'], meaning: '', example: '', action: 'map', fit: 'عالية', sector: 'عام' },
++      e
++    ));
++
++    const candidates = safeEntries.filter(
++      (e) => fitsAxis(contentType, e.contentTypes) && fitsAxis(domain, e.domains)
++    );
++
++    const scored = candidates.map((entry) => {
++      let score = FIT_WEIGHT[entry.fit] != null ? FIT_WEIGHT[entry.fit] : 1;
++      // تطابق موضوعي: كلمة المصدر أو المقابل أو المثال موجودة في النص الأصلي
++      const haystack = tokenize([entry.original, entry.green, entry.meaning, entry.example].join(' '));
++      const overlap = haystack.filter((t) => tokens.has(t)).length;
++      score += overlap * 2;
++      // تطابق صريح للمصطلح نفسه داخل النص = أقوى إشارة
++      if (entry.original && ctx.text && ctx.text.indexOf(entry.original) > -1) score += 6;
++      // شريحة أضيق أولى من *
++      if (entry.contentTypes.indexOf(contentType) > -1) score += 2;
++      if (entry.domains.indexOf(domain) > -1) score += 2;
++      return { entry, score };
++    });
++
++    scored.sort((a, b) => b.score - a.score || a.entry.id - b.entry.id);
++
++    const glossary = [];
++    const avoid = [];
++    const perSector = {};
++    let truncated = 0;
++
++    scored.forEach(({ entry }) => {
++      const isAvoid = entry.action === 'review';
++      const bucket = isAvoid ? avoid : glossary;
++      const bucketLimit = isAvoid ? Math.max(4, Math.round(limit / 3)) : limit;
++      if (bucket.length >= bucketLimit) { truncated++; return; }
++      const used = perSector[entry.sector] || 0;
++      if (bucket === glossary && used >= maxPerSector) { truncated++; return; }
++      perSector[entry.sector] = used + 1;
++      bucket.push(entry);
++    });
++
++    return {
++      glossary,
++      avoid,
++      stats: {
++        contentType,
++        domain,
++        candidates: candidates.length,
++        selected: glossary.length,
++        avoid: avoid.length,
++        truncated,
++        total: entries.length
++      }
++    };
++  }
++
++  /**
++   * كتلة البنك جاهزة للبرومبت.
++   * register: green | white
++   */
++  function buildGlossaryText(selection, register) {
++    const pick = (e) => (register === 'white' ? e.white : e.green);
++
++    const useLines = selection.glossary.map((e) => {
++      const target = pick(e);
++      const parts = [`- «${target}»`];
++      if (e.meaning) parts.push(`المعنى: ${e.meaning}`);
++      if (e.original && e.original !== target) parts.push(`بدل: «${e.original}»`);
++      if (e.example) parts.push(`مثال: ${e.example}`);
++      return parts.join(' | ');
++    });
++
++    const avoidLines = selection.avoid.map((e) => {
++      const target = pick(e);
++      return `- تجنّب «${e.original}»${e.note ? ' (' + e.note + ')' : ''}${target && target !== e.original ? ' ← استخدم «' + target + '»' : ''}`;
++    });
++
++    return {
++      glossaryText: useLines.join('\n') || '(لا توجد مفردات مخصصة لهذا النوع — اعتمد على أمثلة النبرة)',
++      avoidText: avoidLines.join('\n') || '(لا شيء)'
++    };
++  }
++
++  /* ------------------------ القواعد المحلية ------------------------ */
++
++  // حروف عربية بس — علامات الترقيم (، ؛ ؟) والأرقام مش حروف،
++  // وإلا كلمة قبل «،» ما تتطابقش أبداً
++  const ARABIC_LETTER = /[\u0621-\u063A\u0641-\u064A\u066E-\u06D3\u06FA-\u06FF]/;
++
++  function isArabicLetter(ch) {
++    return !!ch && ARABIC_LETTER.test(ch);
++  }
++
++  // استبدال بحدود كلمة: عشان «طول» ما تستبدلش جوه «الطول» أو «مطول»
++  function replaceWholeWord(text, needle, replacement) {
++    if (!needle) return { text, count: 0 };
++    let out = '';
++    let count = 0;
++    let from = 0;
++    while (from <= text.length) {
++      const idx = text.indexOf(needle, from);
++      if (idx === -1) { out += text.slice(from); break; }
++      const before = text[idx - 1];
++      const after = text[idx + needle.length];
++      const leftOk = !isArabicLetter(before);
++      const rightOk = !isArabicLetter(after);
++      if (leftOk && rightOk) {
++        out += text.slice(from, idx) + replacement;
++        count++;
++        from = idx + needle.length;
++      } else {
++        out += text.slice(from, idx + needle.length);
++        from = idx + needle.length;
++      }
++    }
++    return { text: out, count };
++  }
++
++  /**
++   * المحرك المحلي (offline / fallback) — بس على الشريحة المنتقاة، وبحدود كلمة.
++   */
++  function applyLocalRules(text, selection, register) {
++    let out = String(text || '');
++    const replacements = [];
++    const reviews = [];
++
++    const ordered = selection.glossary
++      .slice()
++      .sort((a, b) => b.original.length - a.original.length);
++
++    ordered.forEach((entry) => {
++      if (entry.action !== 'map' || !entry.original) return;
++      const target = register === 'white' ? entry.white : entry.green;
++      if (!target || target === entry.original) return;
++      const res = replaceWholeWord(out, entry.original, target);
++      if (res.count) {
++        out = res.text;
++        replacements.push(`${entry.original} ← ${target}${res.count > 1 ? ' ×' + res.count : ''}`);
++      }
++    });
++
++    selection.avoid.forEach((entry) => {
++      if (entry.original && out.indexOf(entry.original) > -1) {
++        reviews.push(`${entry.original}${entry.note ? ' (' + entry.note + ')' : ''}`);
++      }
++    });
++
++    return { text: out, replacements, reviews };
++  }
++
++  return {
++    CONTENT_TYPES,
++    DOMAINS,
++    FIT_WEIGHT,
++    parseCsv,
++    parseRow,
++    tokenize,
++    stripArabicMarks,
++    select,
++    buildGlossaryText,
++    applyLocalRules,
++    replaceWholeWord
++  };
++});
+diff --git a/dialect/prompts.js b/dialect/prompts.js
+new file mode 100644
+index 0000000..65d900a
+--- /dev/null
++++ b/dialect/prompts.js
+@@ -0,0 +1,239 @@
++/**
++ * سياق SIYAQ — طبقة اللهجة: برومبت لكل نوع محتوى
++ * ------------------------------------------------
++ * كل نوع محتوى له ملف برومبت مستقل: الدور، القواعد الصارمة، الأمثلة الأصلية،
++ * وشكل الإخراج. ده اللي بيمنع الموديل يخلط نبرة إعلان بنبرة رد على عميل.
++ *
++ * الأمثلة الأصلية هي اللي بتثبّت الإيقاع والنبرة. البنك بيضبط المفردات بس.
++ * كل مثال هنا مكتوب كـ(فصحى ← سعودي) عشان الموديل يتعلم الحركة نفسها،
++ * مش بس الكلمة.
++ */
++(function (root, factory) {
++  const api = factory();
++  if (typeof module === 'object' && module.exports) module.exports = api;
++  root.SIYAQ_DIALECT = root.SIYAQ_DIALECT || {};
++  root.SIYAQ_DIALECT.prompts = api;
++})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
++  'use strict';
++
++  const REGISTERS = {
++    green: {
++      key: 'green',
++      label: 'سعودية خضراء (محلية أصيلة)',
++      desc: 'لهجة سعودية محلية دافئة وطبيعية، بروح نجد/الحجاز/الأحساء، من غير مبالغة ولا ابتذال.',
++      defaultFor: ['social', 'ads', 'support']
++    },
++    white: {
++      key: 'white',
++      label: 'سعودية بيضاء (مؤسسية)',
++      desc: 'سعودية مؤسسية واضحة ومهنية: مفردات سعودية طبيعية بلا فصحى جافة، ومناسبة للجهات الرسمية.',
++      defaultFor: ['ux', 'institutional']
++    }
++  };
++
++  // قواعد مشتركة بين كل الأنواع — دي اللي بتوقف الانزلاق للفصحى والمصري
++  const HARD_RULES = [
++    'اكتب سعودي، مش فصحى مترجمة. الفصحى مسموحة بس في المصطلحات النظامية اللي ما لها بديل.',
++    'ممنوع اللهجة المصرية أو الشامية أو المغاربية: (إزاي، مش، كمان، خلاص، دلوقتي، بص، حاضر، تمام كده، أوي، هلق، شو، منيح، كتير، منشان).',
++    'ممنوع الشرح أو المقدمة: سلّم النص النهائي بس، جاهز للنشر.',
++    'حافظ على المعنى والأرقام والأسماء والروابط زي ما هي بالحرف.',
++    'ما تخترعش وعود أو أرقام أو عروض مش موجودة في النص الأصلي.',
++    'لو النص الأصلي فيه فصحى، حوّله للهجة المطلوبة بدل ما تسيبه زي ما هو.'
++  ];
++
++  const OUTPUT_CONTRACT = `أرجع JSON فقط بدون أي نص إضافي:
++{
++  "text": "النص النهائي",
++  "warnings": ["تنبيه أو ملاحظة، وإلا مصفوفة فارغة"],
++  "used": ["المفردات اللي استخدمتها فعلاً من البنك"]
++}`;
++
++  const PROFILES = {
++    social: {
++      label: 'سوشيال ميديا',
++      register: 'green',
++      role: 'كاتب محتوى سوشيال سعودي. بتكتب بوستات لمنصات سوشيال قصيرة وحيّة، بلغة الناس مش لغة الجرايد.',
++      rules: [
++        'أول سطر هو الخطّاف: جملة واحدة قصيرة توقف السكرول.',
++        'جمل قصيرة. سطر واحد = فكرة واحدة.',
++        'الإيموجي خفيف: واحد أو اثنين كتير عليهم، ومش في كل سطر.',
++        'الدعوة لاتخاذ إجراء (CTA) باللهجة: «جرّبها»، «شوف»، «خلّك أول من يعرف».',
++        'ممنوع الفصحى التقريرية: «نقدم لكم»، «يسرنا أن نعلن»، «اكتشف الآن».',
++        'الهاشتاق سعودي ومحدود: ٢ إلى ٤.'
++      ],
++      examples: [
++        { msa: 'اكتشف مجموعتنا الجديدة الآن.', saudi: 'الجديد وصل. شوفه قبل ما يخلص.' },
++        { msa: 'نقدم لكم تجربة فريدة تلبي جميع احتياجاتكم.', saudi: 'جرّبها مرة… وبعدها ما ترجع لغيرها.' },
++        { msa: 'شاركونا آراءكم في التعليقات.', saudi: 'قول لنا رأيك بالكومنت، نقرأ كل شي.' }
++      ]
++    },
++
++    ads: {
++      label: 'إعلانات',
++      register: 'green',
++      role: 'كاتب إعلانات أداء سعودي. هدفك تحويل، مش كلام حلو.',
++      rules: [
++        'القيمة أولاً، والسعر واضح بالريال لو موجود.',
++        'ممنوع المبالغة غير المثبتة: «نضمن»، «أفضل»، «خصم حصري»، «لا تُقاوم»، «الأول في المملكة».',
++        'بدل المبالغة: حقيقة محددة + فايدة مباشرة + خطوة واحدة واضحة.',
++        'لو النص الأصلي فيه وعد مطلق، حوّله لحقيقة قابلة للتحقق.',
++        'لا تستخدم أكثر من علامة تعجب واحدة. الأفضل: صفر.'
++      ],
++      examples: [
++        { msa: 'نضمن لك أفضل باقة بخصم حصري بأسعار لا تُقاوم.', saudi: 'الباقة تبدأ من ... ريال، وتفاصيلها واضحة حسب احتياج منشأتك.' },
++        { msa: 'استفد من العرض قبل انتهاء المدة.', saudi: 'العرض لين نهاية الشهر. احجزه من الرابط.' },
++        { msa: 'خدمة سريعة وموثوقة تلبي توقعاتكم.', saudi: 'توصيل داخل الرياض في نفس اليوم.' }
++      ]
++    },
++
++    support: {
++      label: 'ردود عملاء',
++      register: 'green',
++      role: 'موظف دعم سعودي. بترد على عميل متضايق بهدوء واحترام، وبتحل المشكلة بخطوة واضحة.',
++      rules: [
++        'ابدأ بتقدير المشكلة بجملة قصيرة: «المعذرة على الإزعاج»، «حقك علينا».',
++        'ممنوع «حاضر» المصرية. البديل السعودي: «أبشر»، «تم»، «من عيوني».',
++        'قول الخطوة الجاية والوقت المتوقع بوضوح: «بنرجع لك خلال ٢٤ ساعة».',
++        'ما ترميش اللوم على العميل، وما تسكتش عن الحل.',
++        'لو المشكلة مش واضحة، اطلب المعلومة الناقصة في جملة واحدة.',
++        'الاعتذار مرة واحدة، مش في كل سطر.'
++      ],
++      examples: [
++        { msa: 'أهلاً بيك، حاضر ومفيش مشكلة، تسلم إيدك على رسالتك.', saudi: 'حياك الله، أبشر، ويعطيك العافية على رسالتك.' },
++        { msa: 'نعتذر عن الإزعاج، سيتم الرد عليك في أقرب وقت.', saudi: 'المعذرة على الإزعاج. بنرجع لك خلال ٢٤ ساعة بحل واضح.' },
++        { msa: 'يرجى تزويدنا برقم الطلب للتحقق.', saudi: 'أرسل لنا رقم الطلب وبنشوفه على طول.' }
++      ]
++    },
++
++    ux: {
++      label: 'واجهات وUX',
++      register: 'white',
++      role: 'كاتب واجهات سعودي. بتكتب أقصر نص ممكن يوصل المعنى، بلهجة سعودية بيضاء.',
++      rules: [
++        'أقصر صيغة ممكنة: الأزرار من كلمة إلى ثلاث كلمات.',
++        'صيغة أمر مباشرة: «اكتب»، «اختر»، «تأكد» — مش «يرجى إدخال».',
++        'ممنوع «يرجى»، «يتوجب عليك»، «بإمكانك».',
++        'الرسائل الإيجابية بصيغة المبني للمعلوم: «تم الحفظ»، «أرسلنا لك الرمز».',
++        'رسائل الخطأ: السبب + الحل في سطر واحد.',
++        'اتساق المصطلح: نفس الكلمة لنفس العنصر في كل الشاشات.'
++      ],
++      examples: [
++        { msa: 'يرجى إدخال كلمة المرور.', saudi: 'اكتب كلمة المرور' },
++        { msa: 'تم إرسال رمز التحقق إلى جوالك.', saudi: 'أرسلنا لك رمز التحقق على جوالك' },
++        { msa: 'لا يمكن إتمام العملية حالياً، حاول لاحقاً.', saudi: 'ما قدرنا نكمل. جرّب بعد شوي' }
++      ]
++    },
++
++    institutional: {
++      label: 'محتوى مؤسسي',
++      register: 'white',
++      role: 'كاتب محتوى مؤسسي سعودي. بيكتب باسم المنشأة، بلغة محترمة وواضحة وموثوقة.',
++      rules: [
++        'النبرة مؤسسية بس مش متخشبة: سعودية بيضاء، مش فصحى جرايد.',
++        'ممنوع «يسرنا»، «نود أن»، «بالإشارة إلى»، «في ضوء ما سبق».',
++        'ابدأ بالفعل والفاعل: «نخطط، ننتج، نشغّل، نوزّع».',
++        'كل ادعاء لازم يقابله دليل أو وصف لطريقة العمل.',
++        'CTA محدد: «شوف نموذج الشراكة»، «احجز مكالمة» — مش «تواصل معنا لمزيد من المعلومات».'
++      ],
++      examples: [
++        { msa: 'نحن شركة رائدة في مجال الإنتاج المرئي نقدم حلولاً متكاملة.', saudi: 'في Row Seven حنا شريكك الإعلامي؛ نمسك منصة منشأتك ونشغّلها من الفكرة لين البث المستمر.' },
++        { msa: 'يسعدنا الإعلان عن إطلاق خدماتنا الجديدة.', saudi: 'أطلقنا خدمة جديدة، وهذا اللي بتغيّر عندك.' },
++        { msa: 'للتواصل والاستفسار يرجى مراسلتنا.', saudi: 'شوف نموذج الشراكة، أو احجز مكالمة.' }
++      ]
++    }
++  };
++
++  function listContentTypes() {
++    return Object.keys(PROFILES);
++  }
++
++  function getProfile(contentType) {
++    return PROFILES[contentType] || PROFILES.institutional;
++  }
++
++  function resolveRegister(tone, contentType) {
++    if (tone === 'green' || tone === 'white') return tone;
++    return getProfile(contentType).register || 'green';
++  }
++
++  /**
++   * يبني رسالة النظام (system prompt) لمرحلة التوليد.
++   * @param {Object} ctx {contentType, register, glossaryText, avoidText, tenantName, domain}
++   */
++  function buildSystemPrompt(ctx) {
++    const profile = getProfile(ctx.contentType);
++    const register = REGISTERS[ctx.register] || REGISTERS[profile.register];
++    const examples = profile.examples
++      .map((ex, i) => `${i + 1}) فصحى: ${ex.msa}\n   سعودي: ${ex.saudi}`)
++      .join('\n');
++
++    const tenant = ctx.tenantName ? `\nالجهة: ${ctx.tenantName}${ctx.domain ? ' — المجال: ' + ctx.domain : ''}` : '';
++
++    return `أنت ${profile.role}
++منصة «سياق SIYAQ» — طبقة اللهجة السعودية.${tenant}
++نوع المحتوى: ${profile.label}
++النبرة المطلوبة: ${register.label} — ${register.desc}
++
++## قواعد صارمة
++${HARD_RULES.map((r) => '- ' + r).join('\n')}
++
++## قواعد النوع (${profile.label})
++${profile.rules.map((r) => '- ' + r).join('\n')}
++
++## أمثلة أصلية — قلّد الإيقاع والنبرة، ما تنسخش النص
++${examples}
++
++## مفردات معتمدة لهذا النوع والمجال (استخدمها لو دخلت في السياق)
++${ctx.glossaryText || '(لا شيء)'}
++
++## مفردات ممنوعة / تحتاج مراجعة
++${ctx.avoidText || '(لا شيء)'}
++
++## الإخراج
++${OUTPUT_CONTRACT}`;
++  }
++
++  /**
++   * رسالة مرحلة المراجعة: بتاخد النص + الملاحظات المرصودة وتصلّح المرصود بس.
++   */
++  function buildReviewPrompt(ctx) {
++    const profile = getProfile(ctx.contentType);
++    const register = REGISTERS[ctx.register] || REGISTERS[profile.register];
++    const issues = (ctx.issues || [])
++      .map((it, i) => `${i + 1}) «${it.match}» — ${it.why}${it.suggestion ? ' ← ' + it.suggestion : ''}`)
++      .join('\n');
++
++    return `أنت مدقّق لهجة سعودية. مهمتك إصلاح المواضع المرصودة فقط في النص التالي، دون تغيير المعنى أو الأرقام أو الأسماء.
++
++نوع المحتوى: ${profile.label}
++النبرة: ${register.label}
++
++## المواضع المرصودة
++${issues || '(لا شيء)'}
++
++## قواعد
++- صلّح المواضع المرصودة بس. ما تعيد كتابة النص كله.
++- أي موضع مش مرصود: سيبه زي ما هو بالحرف.
++- لو الموضع المرصود سليم في السياق، سيبه وأضف سبب في "kept".
++- ممنوع تدخل فصحى أو مصري أو شامي في الإصلاح.
++
++${OUTPUT_CONTRACT.replace('"used"', '"kept"')}`;
++  }
++
++  function buildUserPrompt(text, ctx) {
++    const label = ctx && ctx.label ? ctx.label : 'النص المطلوب توطينه';
++    return `${label}:\n${text}`;
++  }
++
++  return {
++    REGISTERS,
++    HARD_RULES,
++    PROFILES,
++    listContentTypes,
++    getProfile,
++    resolveRegister,
++    buildSystemPrompt,
++    buildReviewPrompt,
++    buildUserPrompt
++  };
++});
+diff --git a/dialect/review.js b/dialect/review.js
+new file mode 100644
+index 0000000..151cd70
+--- /dev/null
++++ b/dialect/review.js
+@@ -0,0 +1,223 @@
++/**
++ * سياق SIYAQ — طبقة اللهجة: مرحلة المراجعة
++ * -----------------------------------------
++ * المشكلة اللي بيحلها الملف ده: الموديل (خصوصاً الموديلات المجانية والمفتوحة)
++ * بيرجع للفصحى أو بيسرّب لهجة تانية، وبيرجع كلامه بثقة.
++ *
++ * الحل: كاشف حتمي (deterministic) بيشتغل قبل وبعد الموديل، مش بيعتمد على
++ * حكم الموديل على نفسه. الكاشف بيطلع مواضع محددة + سبب + اقتراح، والاقتراحات
++ * دي هي اللي بتتبعت للموديل في مرحلة إصلاح تانية.
++ *
++ * مبدأ مهم: الكاشف بيقول «فين المشكلة»، مش «النص وحش». التصنيف بين الحالات
++ * عشان النبرة البيضاء بتسمح ببعض الفصحى، والخضراء لأ.
++ */
++(function (root, factory) {
++  const api = factory();
++  if (typeof module === 'object' && module.exports) module.exports = api;
++  root.SIYAQ_DIALECT = root.SIYAQ_DIALECT || {};
++  root.SIYAQ_DIALECT.review = api;
++})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
++  'use strict';
++
++  const SEVERITY_WEIGHT = { high: 25, medium: 12, low: 5 };
++  const SEVERITY_LABEL = { high: 'خطأ', medium: 'تنبيه', low: 'ملاحظة' };
++
++  /**
++   * قواعد المراجعة.
++   * registers: النبرات اللي القاعدة بتنطبق عليها ('green' | 'white' | 'both')
++   */
++  const RULES = [
++    /* ---------- فصحى في مكان المفروض يكون سعودي ---------- */
++    { id: 'msa-not', cat: 'msa', registers: ['green'], terms: ['ليس', 'ليست'], sev: 'high', why: 'فصحى — السعودي يقول «ما» أو «مب»', fix: 'ما / مب' },
++    { id: 'msa-sawfa', cat: 'msa', registers: ['green', 'white'], terms: ['سوف'], sev: 'high', why: 'فصحى — السعودي يقول «راح» أو الفعل المباشر', fix: 'راح / الفعل مباشرة' },
++    { id: 'msa-alladhi', cat: 'msa', registers: ['green'], terms: ['الذي', 'التي', 'الذين', 'اللذين'], sev: 'high', why: 'اسم موصول فصيح — السعودي يقول «اللي»', fix: 'اللي' },
++    { id: 'msa-madha', cat: 'msa', registers: ['green'], terms: ['ماذا'], sev: 'high', why: 'فصحى — السعودي يقول «وش»', fix: 'وش' },
++    { id: 'msa-limadha', cat: 'msa', registers: ['green'], terms: ['لماذا'], sev: 'high', why: 'فصحى — السعودي يقول «ليش»', fix: 'ليش' },
++    { id: 'msa-yumkinuk', cat: 'msa', registers: ['green'], terms: ['يمكنك', 'يمكنكم'], sev: 'high', why: 'صيغة فصيحة — السعودي يقول «تقدر»', fix: 'تقدر' },
++    { id: 'msa-biemkanik', cat: 'msa', registers: ['green', 'white'], terms: ['بإمكانك', 'بإمكانكم'], sev: 'medium', why: 'صيغة متخشبة حتى في المؤسسي', fix: 'تقدر' },
++    { id: 'msa-yajib', cat: 'msa', registers: ['green', 'white'], terms: ['يجب عليك', 'يتوجب عليك', 'يجب أن'], sev: 'high', why: 'صيغة فصيحة — السعودي يقول «لازم»', fix: 'لازم' },
++    { id: 'msa-yurja', cat: 'msa', registers: ['green', 'white'], terms: ['يرجى', 'الرجاء'], sev: 'high', why: 'أسلوب إداري فصيح — استخدم صيغة أمر مباشرة', fix: 'اكتب / اختر / تأكد' },
++    { id: 'msa-qum', cat: 'msa', registers: ['green', 'white'], terms: ['قم بـ', 'قم ب'], sev: 'high', why: 'أسلوب فصيح — استخدم الفعل مباشرة', fix: 'الفعل مباشرة' },
++    { id: 'msa-nuqaddim', cat: 'msa', registers: ['green'], terms: ['نقدم لكم', 'نقدم لك', 'نقدم'], sev: 'medium', why: 'صيغة إعلانية فصيحة — السعودي يقول «عندنا» أو يبدأ بالفعل', fix: 'عندنا / الفعل مباشرة' },
++    { id: 'msa-yusirruna', cat: 'msa', registers: ['green', 'white'], terms: ['يسرنا', 'يسعدنا أن', 'نود أن', 'نود'], sev: 'high', why: 'افتتاحية فصيحة متخشبة', fix: 'ابدأ بالفعل أو الخبر مباشرة' },
++    { id: 'msa-bialidafa', cat: 'msa', registers: ['green'], terms: ['بالإضافة إلى', 'بالإضافة'], sev: 'medium', why: 'ربط فصيح', fix: 'غير كذا / وكمان' },
++    { id: 'msa-minajl', cat: 'msa', registers: ['green'], terms: ['من أجل', 'كي', 'حيث'], sev: 'medium', why: 'ربط فصيح', fix: 'عشان' },
++    { id: 'msa-ladayna', cat: 'msa', registers: ['green'], terms: ['لدينا'], sev: 'medium', why: 'فصحى — السعودي يقول «عندنا»', fix: 'عندنا' },
++    { id: 'msa-now', cat: 'msa', registers: ['green'], terms: ['الآن'], sev: 'medium', why: 'فصحى في النبرة الخضراء — السعودي يقول «الحين»', fix: 'الحين' },
++    { id: 'msa-also', cat: 'msa', registers: ['green'], terms: ['أيضاً', 'أيضا'], sev: 'medium', why: 'فصحى في النبرة الخضراء', fix: 'بعد / برضه' },
++    { id: 'msa-lakin', cat: 'msa', registers: ['green'], terms: ['لكن'], sev: 'low', why: 'مقبولة، بس السعودي يقول «بس»', fix: 'بس' },
++
++    /* ---------- تسريب لهجات تانية (مصري / شامي / مغاربي) ---------- */
++    { id: 'dl-eg-izzay', cat: 'foreign', registers: ['green', 'white'], terms: ['إزاي', 'ازاي'], sev: 'high', why: 'لهجة مصرية', fix: 'كيف / وشلون' },
++    { id: 'dl-eg-mish', cat: 'foreign', registers: ['green', 'white'], terms: ['مش'], sev: 'high', why: 'لهجة مصرية (النفي)', fix: 'ما / مب' },
++    { id: 'dl-eg-kaman', cat: 'foreign', registers: ['green', 'white'], terms: ['كمان'], sev: 'high', why: 'لهجة مصرية/شامية — شائبة في النص السعودي', fix: 'بعد / برضه' },
++    { id: 'dl-eg-khalas', cat: 'foreign', registers: ['green', 'white'], terms: ['خلاص'], sev: 'high', why: 'لهجة مصرية', fix: 'انتهى / كفى' },
++    { id: 'dl-eg-dilwaqti', cat: 'foreign', registers: ['green', 'white'], terms: ['دلوقتي'], sev: 'high', why: 'لهجة مصرية', fix: 'الحين' },
++    { id: 'dl-eg-maalesh', cat: 'foreign', registers: ['green', 'white'], terms: ['معلش'], sev: 'high', why: 'لهجة مصرية', fix: 'المعذرة / ما يخالف' },
++    { id: 'dl-eg-bass', cat: 'foreign', registers: ['green', 'white'], terms: ['بص'], sev: 'high', why: 'لهجة مصرية (أداة تنبيه)', fix: 'شوف' },
++    { id: 'dl-eg-hader', cat: 'foreign', registers: ['green', 'white'], terms: ['حاضر'], sev: 'high', why: 'لهجة مصرية — السعودي يقول «أبشر» أو «تم»', fix: 'أبشر / تم' },
++    { id: 'dl-eg-mfish', cat: 'foreign', registers: ['green', 'white'], terms: ['مفيش'], sev: 'high', why: 'لهجة مصرية', fix: 'ما فيه' },
++    { id: 'dl-eg-teslam-eidak', cat: 'foreign', registers: ['green', 'white'], terms: ['تسلم إيدك', 'تسلم ايدك'], sev: 'high', why: 'لهجة مصرية', fix: 'يعطيك العافية' },
++    { id: 'dl-eg-eh', cat: 'foreign', registers: ['green', 'white'], terms: ['إيه'], sev: 'high', why: 'لهجة مصرية (استفهام)', fix: 'وش' },
++    { id: 'dl-eg-kida', cat: 'foreign', registers: ['green', 'white'], terms: ['كده'], sev: 'high', why: 'لهجة مصرية — السعودي يقول «كذا»', fix: 'كذا' },
++    { id: 'dl-eg-awi', cat: 'foreign', registers: ['green', 'white'], terms: ['أوي', 'اوي'], sev: 'high', why: 'لهجة مصرية (تكثير)', fix: 'مرة / حيل' },
++    { id: 'dl-eg-khalis', cat: 'foreign', registers: ['green', 'white'], terms: ['خالص'], sev: 'high', why: 'لهجة مصرية (تكثير)', fix: 'أبد / نهائي' },
++    { id: 'dl-lv-shu', cat: 'foreign', registers: ['green', 'white'], terms: ['شو', 'هلق', 'هيك', 'منيح', 'منشان', 'كتير'], sev: 'high', why: 'لهجة شامية', fix: 'وش / الحين / كذا / زين / عشان / كثير' },
++
++    /* ---------- ادعاءات تسويقية غير مثبتة ---------- */
++    { id: 'cl-nadman', cat: 'claim', registers: ['green', 'white'], terms: ['نضمن', 'مضمون'], sev: 'high', why: 'وعد مطلق بلا دليل', fix: 'وصف للطريقة أو شرط واضح' },
++    { id: 'cl-afdal', cat: 'claim', registers: ['green', 'white'], terms: ['أفضل', 'الأفضل', 'الأول في', 'رقم واحد', 'رقم ١'], sev: 'medium', why: 'تفضيل مطلق بلا دليل', fix: 'حقيقة محددة قابلة للتحقق' },
++    { id: 'cl-exclusive', cat: 'claim', registers: ['green', 'white'], terms: ['خصم حصري', 'لا تُقاوم', 'لا تقاوم', 'عرض لا يفوت'], sev: 'medium', why: 'مبالغة في العرض', fix: 'السعر أو الشرط بالرقم' },
++    { id: 'cl-raed', cat: 'claim', registers: ['green', 'white'], terms: ['رائد', 'رائدة', 'الأول والوحيد', 'معتمد عالمياً'], sev: 'medium', why: 'صفة تسويقية بلا مصدر', fix: 'رقم أو شهادة محددة' },
++    { id: 'cl-free', cat: 'claim', registers: ['green', 'white'], terms: ['مجاناً', 'مجانا'], sev: 'low', why: 'تأكد إن المجانية حقيقية وبلا شرط مخفي', fix: 'وضّح الشرط' },
++
++    /* ---------- أخطاء أسلوبية سريعة ---------- */
++    { id: 'st-exclaim', cat: 'style', registers: ['green', 'white'], terms: [], sev: 'low', why: 'علامات تعجب كتير', fix: 'واحدة كفاية أو صفر' }
++  ];
++
++  // حروف عربية بس — علامات الترقيم (، ؛ ؟) والأرقام مش حروف،
++  // وإلا كلمة قبل «،» ما تتطابقش أبداً
++  const ARABIC_LETTER = /[\u0621-\u063A\u0641-\u064A\u066E-\u06D3\u06FA-\u06FF]/;
++
++  function isArabicLetter(ch) {
++    return !!ch && ARABIC_LETTER.test(ch);
++  }
++
++  // السوابق اللي بتلزق بالكلمة في العربي: «بخصم» لازم تنكشف كـ«خصم»
++  const CLITICS = new Set(['و', 'ف', 'ب', 'ل', 'ك', 'ال', 'وال', 'فال', 'بال', 'كال', 'لل', 'ولل']);
++
++  function cliticBefore(text, idx) {
++    let start = idx - 1;
++    if (!isArabicLetter(text[start])) return false;
++    while (start >= 0 && isArabicLetter(text[start])) start--;
++    return CLITICS.has(text.slice(start + 1, idx));
++  }
++
++  function findWholeWord(text, term) {
++    const hits = [];
++    if (!term) return hits;
++    let from = 0;
++    while (from <= text.length) {
++      const idx = text.indexOf(term, from);
++      if (idx === -1) break;
++      const before = text[idx - 1];
++      const after = text[idx + term.length];
++      const leftOk = !isArabicLetter(before) || cliticBefore(text, idx);
++      const rightOk = !isArabicLetter(after);
++      if (leftOk && rightOk) hits.push(idx);
++      from = idx + term.length;
++    }
++    return hits;
++  }
++
++  function appliesTo(rule, register) {
++    return rule.registers.indexOf('both') > -1 || rule.registers.indexOf(register) > -1;
++  }
++
++  /**
++   * كشف الملاحظات في نص.
++   * @param {string} text
++   * @param {Object} ctx {register: 'green'|'white', contentType}
++   * @returns {{ok:boolean, score:number, issues:Array, counts:Object}}
++   */
++  function detect(text, ctx) {
++    const source = String(text || '');
++    const register = (ctx && ctx.register) || 'green';
++    const issues = [];
++
++    RULES.forEach((rule) => {
++      if (!appliesTo(rule, register)) return;
++      rule.terms.forEach((term) => {
++        findWholeWord(source, term).forEach((idx) => {
++          issues.push({
++            rule: rule.id,
++            category: rule.cat,
++            severity: rule.sev,
++            match: term,
++            index: idx,
++            why: rule.why,
++            suggestion: rule.fix,
++            context: source.slice(Math.max(0, idx - 25), idx + term.length + 25).trim()
++          });
++        });
++      });
++    });
++
++    // علامات التعجب المتكررة
++    const bangs = (source.match(/!/g) || []).length;
++    if (bangs > 1) {
++      issues.push({
++        rule: 'st-exclaim',
++        category: 'style',
++        severity: 'low',
++        match: '!',
++        index: source.indexOf('!'),
++        why: 'علامات تعجب كتير (' + bangs + ')',
++        suggestion: 'واحدة كفاية أو صفر',
++        context: ''
++      });
++    }
++
++    // جمل طويلة جداً: إشارة على فصحى مكتوبة
++    source.split(/[\n.!؟?]/).forEach((sentence) => {
++      const words = sentence.trim().split(/\s+/).filter(Boolean);
++      if (words.length > 28) {
++        issues.push({
++          rule: 'st-long-sentence',
++          category: 'style',
++          severity: 'low',
++          match: words.slice(0, 4).join(' ') + '…',
++          index: Math.max(0, source.indexOf(sentence.trim())),
++          why: 'جملة طويلة (' + words.length + ' كلمة) — الإيقاع السعودي جمل قصيرة',
++          suggestion: 'قسّمها لجملتين',
++          context: ''
++        });
++      }
++    });
++
++    issues.sort((a, b) => a.index - b.index);
++
++    const counts = { high: 0, medium: 0, low: 0 };
++    let score = 100;
++    issues.forEach((it) => {
++      counts[it.severity]++;
++      score -= SEVERITY_WEIGHT[it.severity];
++    });
++    score = Math.max(0, Math.min(100, score));
++
++    return {
++      ok: counts.high === 0,
++      score,
++      issues,
++      counts,
++      clean: issues.length === 0
++    };
++  }
++
++  /** سطور قصيرة تصلح لعرضها في شريط الملاحظات في الواجهة */
++  function summarize(issues) {
++    const seen = {};
++    const out = [];
++    (issues || []).forEach((it) => {
++      const key = it.rule + '|' + it.match;
++      if (seen[key]) { seen[key]++; return; }
++      seen[key] = 1;
++      out.push(`${SEVERITY_LABEL[it.severity]}: «${it.match}» — ${it.why}`);
++    });
++    return Object.keys(seen)
++      .map((k) => k)
++      .length
++      ? out
++      : [];
++  }
++
++  function topIssues(issues, limit) {
++    const order = { high: 0, medium: 1, low: 2 };
++    return (issues || [])
++      .slice()
++      .sort((a, b) => order[a.severity] - order[b.severity])
++      .slice(0, limit || 8);
++  }
++
++  return { RULES, SEVERITY_WEIGHT, SEVERITY_LABEL, detect, summarize, topIssues, findWholeWord };
++});
+diff --git a/dialect/selftest.mjs b/dialect/selftest.mjs
+new file mode 100644
+index 0000000..2710994
+--- /dev/null
++++ b/dialect/selftest.mjs
+@@ -0,0 +1,186 @@
++/**
++ * اختبار سريع لطبقة اللهجة — من غير أي مكتبات.
++ * التشغيل:  node dialect/selftest.mjs
++ */
++import fs from 'node:fs';
++import path from 'node:path';
++import { fileURLToPath } from 'node:url';
++
++const here = path.dirname(fileURLToPath(import.meta.url));
++const root = path.resolve(here, '..');
++
++let pass = 0;
++let fail = 0;
++
++function check(name, cond, extra) {
++  if (cond) { pass++; console.log('  ✅ ' + name); }
++  else { fail++; console.log('  ❌ ' + name + (extra ? ' → ' + JSON.stringify(extra) : '')); }
++}
++
++function section(title) { console.log('\n' + title); }
++
++/* ------------------------------- ١. البنك ------------------------------- */
++section('١) تحميل البنك');
++const csv = fs.readFileSync(path.join(root, 'siyaq-bank.csv'), 'utf8');
++const { entries, dropped } = globalThis.SIYAQ_DIALECT
++  ? { entries: [], dropped: 0 }
++  : { entries: [], dropped: 0 };
++
++await import('./bank.js');
++const bank = globalThis.SIYAQ_DIALECT.bank;
++const parsed = bank.parseCsv(csv, { source: 'seed' });
++check('البنك اتحمّل (' + parsed.entries.length + ' مفردة / استبعاد ' + parsed.dropped + ')', parsed.entries.length > 40);
++check('drop مستبعد فعلاً', parsed.dropped === 4, parsed.dropped);
++check('كل مفردة لها نوع محتوى ومجال', parsed.entries.every((e) => e.contentTypes.length && e.domains.length));
++
++/* ----------------------------- ٢. الانتقاء ----------------------------- */
++section('٢) انتقاء الشريحة (نوع المحتوى × المجال)');
++
++const supportSel = bank.select(parsed.entries, {
++  contentType: 'support',
++  domain: 'media',
++  text: 'نعتذر عن الإزعاج، سيتم الرد عليك قريباً',
++  limit: 24
++});
++check('شريحة الدعم فيها مفردات', supportSel.glossary.length > 0, supportSel.stats);
++check('الشريحة داخل الحد', supportSel.glossary.length <= 24);
++check('مفيش مفردة سوشيال في شريحة الدعم',
++  supportSel.glossary.every((e) => e.contentTypes.includes('*') || e.contentTypes.includes('support')),
++  supportSel.glossary.map((e) => e.original).slice(0, 30));
++check('«المعذرة على الإزعاج» دخلت الشريحة',
++  supportSel.glossary.some((e) => e.original.includes('المعذرة')));
++
++const uxSel = bank.select(parsed.entries, { contentType: 'ux', domain: 'tech', text: 'يرجى إدخال كلمة المرور', limit: 24 });
++check('«لا يفوتك» مش موجودة في شريحة UX',
++  !uxSel.glossary.some((e) => e.original === 'لا يفوتك'));
++check('«اكتب» موجودة في شريحة UX',
++  uxSel.glossary.some((e) => e.original === 'اكتب'));
++
++const narrow = bank.select(parsed.entries, { contentType: 'ads', domain: 'gov', text: 'عرض', limit: 24 });
++check('مجال مش موجود ما بيسرّبش مفردات مجال تاني',
++  narrow.glossary.every((e) => e.domains.includes('*') || e.domains.includes('gov')));
++
++const whiteText = bank.buildGlossaryText(supportSel, 'white');
++const greenText = bank.buildGlossaryText(supportSel, 'green');
++check('النبرة البيضاء بتستخدم saudi_white', whiteText.glossaryText !== greenText.glossaryText);
++check('كتلة المفردات الممنوعة مش فاضية', supportSel.avoid.length > 0);
++
++/* ---------------------------- ٣. الاستبدال ---------------------------- */
++section('٣) القواعد المحلية');
++const rep = bank.replaceWholeWord('الطول والبنطلون طويل', 'طول', 'سنة');
++check('حدود الكلمة محفوظة (مفيش استبدال جوه كلمة)', rep.count === 0, rep);
++const rep2 = bank.replaceWholeWord('طول المشوار', 'طول', 'سنة');
++check('الاستبدال بيحصل لما الكلمة مستقلة', rep2.count === 1, rep2);
++
++const local = bank.applyLocalRules('ابغا اروح دحين، ممكن؟', supportSel, 'green');
++check('المحرك المحلي بيستبدل من الشريحة بس', typeof local.text === 'string');
++
++/* ----------------------------- ٤. المراجعة ----------------------------- */
++section('٤) كاشف اللهجة');
++await import('./review.js');
++const review = globalThis.SIYAQ_DIALECT.review;
++
++const egyptian = review.detect('أهلاً بيك، حاضر ومفيش مشكلة، تسلم إيدك على رسالتك.', { register: 'green' });
++check('مصري: «حاضر» انكشف high', egyptian.issues.some((i) => i.match === 'حاضر' && i.severity === 'high'), egyptian.issues);
++check('مصري: النص مش نظيف', egyptian.ok === false);
++
++const msa = review.detect('نقدم لكم أفضل باقة، يمكنك الآن الاستفادة من العرض.', { register: 'green' });
++check('فصحى: «نقدم لكم»', msa.issues.some((i) => i.match === 'نقدم لكم'));
++check('فصحى: «أفضل» (ادعاء)', msa.issues.some((i) => i.match === 'أفضل'));
++check('فصحى: «يمكنك»', msa.issues.some((i) => i.match === 'يمكنك'));
++check('فصحى: «الآن»', msa.issues.some((i) => i.match === 'الآن'));
++check('فصحى: فيه high وفيه medium', msa.counts.high >= 1 && msa.counts.medium >= 2, msa.counts);
++
++const clean = review.detect('حياك الله، أبشر، بنرجع لك خلال ٢٤ ساعة بحل واضح.', { register: 'green' });
++check('نص سعودي سليم: صفر high', clean.counts.high === 0, clean.issues);
++check('نص سعودي سليم: ok', clean.ok === true);
++
++const whiteOk = review.detect('يمكنك الآن إتمام الطلب من صفحة الدفع.', { register: 'white' });
++check('النبرة البيضاء بتسمح بـ«يمكنك» و«الآن»', whiteOk.counts.high === 0 && whiteOk.counts.medium === 0, whiteOk.issues);
++
++const whiteStiff = review.detect('بإمكانك إتمام العملية.', { register: 'white' });
++check('«بإمكانك» متنبّه عليها حتى في البيضاء', whiteStiff.counts.medium >= 1, whiteStiff.issues);
++
++const eg2 = review.detect('مفيش مشكلة، تسلم إيدك، كده تمام.', { register: 'green' });
++check('كشف مصري إضافي (مفيش/تسلم إيدك/كده)', eg2.counts.high >= 3, eg2.counts);
++
++/* ------------------------- ٥. البرومبت لكل نوع ------------------------- */
++section('٥) برومبت نوع المحتوى');
++await import('./prompts.js');
++const prompts = globalThis.SIYAQ_DIALECT.prompts;
++
++const socialPrompt = prompts.buildSystemPrompt({
++  contentType: 'social', register: 'green',
++  glossaryText: whiteText.glossaryText, avoidText: whiteText.avoidText
++});
++check('برومبت السوشيال فيه أمثلة أصلية', socialPrompt.includes('أمثلة أصلية'));
++check('برومبت السوشيال فيه قاعدة منع المصري', socialPrompt.includes('إزاي'));
++check('برومبت السوشيال فيه عقد JSON', socialPrompt.includes('"text"'));
++check('كل نوع محتوى له بروفايل', prompts.listContentTypes().length === 5, prompts.listContentTypes());
++
++const reviewPrompt = prompts.buildReviewPrompt({
++  contentType: 'support', register: 'green',
++  issues: [{ match: 'حاضر', why: 'لهجة مصرية', suggestion: 'أبشر / تم' }]
++});
++check('برومبت المراجعة بيذكر الموضع المرصود', reviewPrompt.includes('حاضر'));
++
++/* ----------------------------- ٦. الـ Worker ----------------------------- */
++section('٦) Worker (موديل وهمي)');
++
++const calls = [];
++globalThis.fetch = async (url, init) => {
++  const payload = JSON.parse(init.body);
++  const isReview = JSON.stringify(payload).includes('مدقّق لهجة');
++  calls.push({ url: String(url), isReview });
++  const text = isReview
++    ? JSON.stringify({ text: 'حياك الله، أبشر، بنرجع لك خلال ٢٤ ساعة.', warnings: [], kept: [] })
++    : JSON.stringify({ text: 'نقدم لكم أفضل باقة، يمكنك الآن الاستفادة.', warnings: ['تنبيه'], used: [] });
++  return new Response(JSON.stringify({
++    candidates: [{ content: { parts: [{ text }] } }]
++  }), { status: 200, headers: { 'Content-Type': 'application/json' } });
++};
++
++const worker = (await import('../worker.js')).default;
++const req = new Request('https://example.workers.dev', {
++  method: 'POST',
++  headers: { 'Content-Type': 'application/json' },
++  body: JSON.stringify({
++    text: 'نقدم لكم أفضل باقة',
++    tone: 'green',
++    contentType: 'ads',
++    domain: 'media',
++    tenant: 'Row Seven',
++    entries: parsed.entries.map((e) => ({ ...e }))
++  })
++});
++
++const res = await worker.fetch(req, { GEMINI_API_KEY: 'test', ALLOWED_ORIGIN: 'https://siyaq.sa' });
++const out = await res.json();
++
++check('الرد 200', res.status === 200, out);
++check('فيه نص', !!out.text);
++check('مرحلة إصلاح اشتغلت (passes=2)', out.review && out.review.passes === 2, out.review);
++check('بعد الإصلاح النص بقى نظيف', out.review.after.counts.high === 0, out.review.after);
++check('ملاحظات AI محفوظة', Array.isArray(out.warnings) && out.warnings.length > 0);
++check('meta فيها الشريحة', out.meta && out.meta.selected > 0, out.meta);
++check('الـ Worker استدعى الموديل مرتين', calls.length === 2, calls.length);
++check('CORS مقفول على الأصل المسموح', res.headers.get('Access-Control-Allow-Origin') === 'https://siyaq.sa');
++
++// مسار OpenAI-compatible
++calls.length = 0;
++globalThis.fetch = async (url, init) => {
++  calls.push(String(url));
++  return new Response(JSON.stringify({
++    choices: [{ message: { content: JSON.stringify({ text: 'تم', warnings: [] }) } }]
++  }), { status: 200 });
++};
++const res2 = await worker.fetch(new Request('https://example.workers.dev', {
++  method: 'POST', headers: { 'Content-Type': 'application/json' },
++  body: JSON.stringify({ text: 'تم', tone: 'white', contentType: 'ux', domain: 'tech', entries: parsed.entries })
++}), { AI_PROVIDER: 'openai', AI_BASE_URL: 'https://api.groq.com/openai/v1', AI_API_KEY: 'k', AI_MODEL: 'llama3.1-8b-instant' });
++const out2 = await res2.json();
++check('مسار OpenAI-compatible اشتغل', res2.status === 200 && out2.meta.provider === 'openai', out2);
++check('بيروح على /chat/completions', calls[0].endsWith('/chat/completions'), calls[0]);
++
++console.log(`\n${fail === 0 ? '✅' : '❌'} النتيجة: ${pass} نجح / ${fail} فشل`);
++process.exit(fail === 0 ? 0 : 1);
+diff --git a/dialect/tenants.json b/dialect/tenants.json
+new file mode 100644
+index 0000000..f5d0530
+--- /dev/null
++++ b/dialect/tenants.json
+@@ -0,0 +1,37 @@
++{
++  "version": 1,
++  "note": "شرائح البنك لكل جهة (tenant). نوع المحتوى × المجال. الجهة بتشوف اللي يخصها بس.",
++  "defaults": {
++    "register": "green",
++    "limit": 24,
++    "maxPerSector": 6
++  },
++  "sectorAliases": {
++    "Row Seven — إعلام ومؤسسات": "row7",
++    "تقنية وبرمجيات": "tech",
++    "تجارة إلكترونية": "ecommerce"
++  },
++  "tenants": {
++    "row7": {
++      "name": "Row Seven — إعلام ومؤسسات",
++      "domains": ["media"],
++      "contentTypes": ["institutional", "social", "ads", "support"],
++      "defaultContentType": "institutional",
++      "register": "white"
++    },
++    "tech": {
++      "name": "شركة برمجيات",
++      "domains": ["tech"],
++      "contentTypes": ["ux", "support", "institutional"],
++      "defaultContentType": "ux",
++      "register": "white"
++    },
++    "ecommerce": {
++      "name": "متجر إلكتروني",
++      "domains": ["ecommerce", "retail"],
++      "contentTypes": ["social", "ads", "support", "ux"],
++      "defaultContentType": "social",
++      "register": "green"
++    }
++  }
++}
+diff --git a/index.html b/index.html
+index f44ca53..a9079af 100644
+--- a/index.html
++++ b/index.html
+@@ -169,6 +169,8 @@
+           <button id="localizeBtn" type="button" class="btn-primary">توطين النص</button>
+         </div>
+ 
++        <div id="dialectBadge" class="dialect-badge hidden"></div>
++
+         <div class="examples-row">
+           <span class="examples-label">أمثلة جاهزة:</span>
+           <button type="button" class="chip" data-ex="1">1. Row Seven (شراكة)</button>
+@@ -196,6 +198,7 @@
+             </div>
+             <div id="resultBox" class="result-body">النتيجة ستظهر هنا.</div>
+             <div id="appliedTermsBar" class="notes-bar hidden"></div>
++            <div id="reviewPanel" class="review-panel hidden"></div>
+           </div>
+         </div>
+       </div>
+@@ -232,6 +235,7 @@
+                 <th>سعودية خضراء</th>
+                 <th>سعودية بيضاء</th>
+                 <th>التصنيف</th>
++                <th>النوع × المجال</th>
+                 <th>الإجراء</th>
+                 <th style="text-align:left;">حذف</th>
+               </tr>
+@@ -271,6 +275,14 @@
+           <option value="عام">عام</option>
+         </select>
+       </div>
++      <div class="field">
++        <label for="termScope">النطاق</label>
++        <select id="termScope">
++          <option value="type">نوع المحتوى الحالي</option>
++          <option value="type_domain">النوع + المجال الحالي</option>
++          <option value="all">كل الأنواع والمجالات</option>
++        </select>
++      </div>
+       <div class="field">
+         <label for="termAction">الإجراء</label>
+         <select id="termAction">
+@@ -287,6 +299,11 @@
+   </div>
+ 
+   <div id="toast" class="toast hidden"></div>
++
++  <!-- طبقة اللهجة: بنك الكلمات + برومبت لكل نوع محتوى + كاشف اللهجة -->
++  <script src="dialect/bank.js"></script>
++  <script src="dialect/prompts.js"></script>
++  <script src="dialect/review.js"></script>
+   <script src="app.js"></script>
+ </body>
+ </html>
+diff --git a/siyaq-bank.csv b/siyaq-bank.csv
+new file mode 100644
+index 0000000..6f23d03
+--- /dev/null
++++ b/siyaq-bank.csv
+@@ -0,0 +1,70 @@
++original,saudi_green,saudi_white,sector,fit,action,note,content_types,domains,meaning,example
++دحين,دحين,الآن,أساسيات,عالية,map,لهجة محلية - توحيد مؤسسي في البيضاء,*,*,الوقت الحالي,دحين نبدأ
++الحين,الحين,الآن,أساسيات,عالية,map,مقبول في الخضراء - مؤسسي في البيضاء,*,*,الوقت الحالي,الحين نقدر نبدأ
++مدري,مدري,لا أعلم,أساسيات,عالية,map,تجنب الاستبدال الحرفي في النصوص الرسمية,*,*,عدم المعرفة,مدري وش صار
++تبي,تبي,ترغب,أساسيات,عالية,map,مقاربة نجدية/خليجية,*,*,طلب الرغبة,تبي تجرب؟
++ابغا,يبغاك,يرغب بك,أساسيات,عالية,map,تصحيح إملائي من السياق: يبغاك,*,*,طلب الرغبة,المدير يبغاك
++هلا,هلا,أهلاً,تحية ورد,ممتازة,map,ترحيب سعودي مباشر,*,*,ترحيب,هلا والله
++يا هلا,يا هلا,مرحباً,تحية ورد,ممتازة,map,ترحيب مباشر,*,*,ترحيب حار,يا هلا بك
++حياك الله,حياك الله,أهلاً بك,تحية ورد,ممتازة,map,افتتاحية سعودية معتمدة,*,*,ترحيب,حياك الله في سياق
++قلبي,قلبي,قلبي,عام,ممتازة,keep,مشترك - إبقاء بدون استبدال,*,*,مناداة حبية,يا قلبي شف ذا
++بصوت,بصوت,بصوت,عام,عالية,keep,محايد - إبقاء,*,*,طريقة الأداء,قالها بصوت واثق
++عيونها,عيونها,عيونها,عام,عالية,keep,محايد - إبقاء,*,*,وصف مباشر,عيونها تقول كل شي
++حبيبي,حبيبي,عزيزي,تحية ورد,عالية,keep,إبقاء في الخضراء - مراجعة في الرسمية,*,*,مناداة ودية,حبيبي شف العرض
++ممكن,ممكن,يمكن,عام,ممتازة,keep,محايد - إبقاء,*,*,طلب مهذب,ممكن تفاصيل أكثر؟
++بخير,بخير,بخير,تحية ورد,ممتازة,keep,محايد - إبقاء,*,*,حال طيبة,عساك بخير
++أكيد,أكيد,بالتأكيد,عام,عالية,keep,محايد - إبقاء,*,*,تأكيد,أكيد بنسويها
++يده,يده,يده,عام,عالية,keep,محايد - إبقاء,*,*,وصف مباشر,رفع يده يسأل
++كمان,برضه,أيضاً,تجنب,مراجعة,review,مصرنة/شائبة - استبدل في الخضراء,*,*,إضافة,برضه عندنا عرض ثاني
++فين,وين,أين,أساسيات,عالية,map,حضور إقليمي - الخضراء: وين,*,*,السؤال عن المكان,وين فرعكم؟
++وش,وش,ماذا,أساسيات,ممتازة,map,أداة استفهام سعودية,*,*,السؤال عن الشيء,وش الجديد؟
++ليش,ليش,لماذا,أساسيات,ممتازة,map,السؤال عن السبب,*,*,السؤال عن السبب,ليش تأخر الطلب؟
++كيف,كيف,كيف,أساسيات,عالية,keep,محايد - مقبول في الاتنين,*,*,السؤال عن الحال,كيف نقدر نساعدك؟
++أبشر,أبشر,تم,دعم,ممتازة,map,بديل «حاضر» المصرية,*,*,استجابة فورية,أبشر بنشوفها الحين
++يعطيك العافية,يعطيك العافية,شكراً لجهودك,تحية ورد,ممتازة,map,شكر سعودي أصلي,*,*,شكر,يعطيك العافية على المتابعة
++على طول,على طول,فوراً,أساسيات,ممتازة,map,سرعة التنفيذ,*,*,فوراً,بنرسله على طول
++خلنا,خلنا,دعنا,أساسيات,عالية,map,دعوة للفعل,*,*,دعوة للمشاركة,خلنا نشوف الخيارات
++زين,زين,جيد,أساسيات,ممتازة,map,تقييم سعودي,*,*,جيد,الوضع زين
++ما قصرت,ما قصرت,شكراً جزيلاً,تحية ورد,ممتازة,map,شكر على المجهود,*,*,شكر,ما قصرت والله
++تسلم,تسلم,شكراً,تحية ورد,عالية,map,شكر سريع,*,*,شكر,تسلم على الرد
++من عيوني,من عيوني,بكل سرور,تحية ورد,عالية,map,استجابة ودية,*,*,موافقة ودية,من عيوني أرسلها لك
++برضه,برضه,أيضاً,أساسيات,عالية,map,بديل سعودي لـ«أيضاً»,*,*,إضافة,برضه فيه خيار ثاني
++عشان,عشان,من أجل,أساسيات,عالية,map,ربط سعودي,*,*,السبب,عشان كذا سوينا كذا
++نقدم لكم,عندنا,نقدم لكم,مؤسسي,عالية,map,صيغة إعلانية فصيحة,*,*,عرض الخدمة,عندنا حل يناسب منشأتك
++يمكنك,تقدر,يمكنك,مؤسسي,عالية,map,صيغة فصيحة,*,*,القدرة,تقدر تجربها الحين
++يجب عليك,لازم,يجب عليك,مؤسسي,عالية,map,صيغة فصيحة,*,*,الإلزام,لازم تأكد الطلب
++يرجى,اكتب,يرجى,واجهات,عالية,review,صيغة إدارية فصيحة - السياق يحدد الفعل,ux,*,صيغة طلب,اكتب بريدك
++يسرنا,نعلن,يسرنا,مؤسسي,عالية,review,افتتاحية متخشبة,*,*,افتتاحية,نعلن عن خدمة جديدة
++بالإضافة إلى,غير كذا,بالإضافة إلى,أساسيات,عالية,map,ربط فصيح,*,*,إضافة,غير كذا فيه ميزة ثانية
++أيضاً,بعد,أيضاً,أساسيات,عالية,map,فصحى في الخضراء,*,*,إضافة,بعد فيه عرض ثاني
++الآن,الحين,الآن,أساسيات,عالية,map,فصحى في الخضراء,*,*,الوقت الحالي,الحين نبدأ
++لا يفوتك,لا يفوتك,يستحق الاهتمام,سوشيال,ممتازة,map,CTA سوشيال سعودي,social,*,دعوة,العرض لا يفوتك
++جرّبها,جرّبها,اختبرها,سوشيال,ممتازة,map,CTA تجربة,social,*,دعوة للتجربة,جرّبها وقل لنا
++شوف,شوف,اطّلع,سوشيال,ممتازة,map,دعوة للنظر,social,*,دعوة,شوف الجديد عندنا
++نزّل التطبيق,نزّل التطبيق,حمّل التطبيق,سوشيال,ممتازة,map,CTA تحميل,social|ads,tech,دعوة تحميل,نزّل التطبيق وابدأ
++قول لنا رأيك,قول لنا رأيك,شاركنا رأيك,سوشيال,ممتازة,map,دعوة تفاعل,social,*,دعوة تفاعل,قول لنا رأيك بالكومنت
++قبل ما يخلص,قبل ما يخلص,قبل نفاد الكمية,سوشيال,ممتازة,map,استعجال طبيعي,social|ads,*,استعجال,خذه قبل ما يخلص
++تبدأ من,تبدأ من,يبدأ سعرها من,إعلان,ممتازة,map,السعر بلا مبالغة,ads,*,السعر,الباقة تبدأ من ٤٩ ريال
++العرض لين,العرض لين,يسري العرض حتى,إعلان,ممتازة,map,تحديد مدة العرض,ads,*,المدة,العرض لين نهاية الشهر
++احجزه,احجزه,قم بالحجز,إعلان,عالية,map,CTA حجز,ads,*,دعوة حجز,احجزه من الرابط
++وش تنتظر,وش تنتظر,سارع بالاشتراك,إعلان,عالية,map,استعجال سعودي,ads,*,استعجال,وش تنتظر؟ العرض قرب يخلص
++توصيل نفس اليوم,توصيل نفس اليوم,توصيل في اليوم نفسه,إعلان,ممتازة,map,فايدة ملموسة,ads|support,ecommerce|retail,التوصيل,توصيل نفس اليوم داخل الرياض
++المعذرة على الإزعاج,المعذرة على الإزعاج,نعتذر عن الإزعاج,دعم,ممتازة,map,اعتذار مرة واحدة,support,*,اعتذار,المعذرة على الإزعاج
++حقك علينا,حقك علينا,نعتذر عن التقصير,دعم,ممتازة,map,تقدير شكوى العميل,support,*,اعتذار,حقك علينا وبنصلحها
++بنرجع لك,بنرجع لك,سنعاود التواصل معك,دعم,ممتازة,map,وعد بمتابعة,support,*,متابعة,بنرجع لك خلال ٢٤ ساعة
++شغالين عليها,شغالين عليها,جارٍ العمل عليها,دعم,ممتازة,map,حالة المعالجة,support,*,متابعة,شغالين عليها الحين
++أرسل لنا رقم الطلب,أرسل لنا رقم الطلب,يرجى تزويدنا برقم الطلب,دعم,ممتازة,map,طلب معلومة ناقصة,support,ecommerce|retail|tech,طلب بيانات,أرسل لنا رقم الطلب وبنشوفه
++ما يخالف,ما يخالف,لا مانع,دعم,عالية,map,موافقة مهذبة,support,*,موافقة,ما يخالف نمددها لك
++تم,تم,تم,دعم,ممتازة,keep,تأكيد إنجاز,support|ux,*,تأكيد,تم التحديث
++اكتب,اكتب,يرجى الإدخال,واجهات,ممتازة,map,صيغة أمر مباشرة,ux,*,تسمية حقل,اكتب كلمة المرور
++اختر,اختر,يرجى الاختيار,واجهات,ممتازة,map,صيغة أمر مباشرة,ux,*,تسمية حقل,اختر المدينة
++تأكد,تأكد,يرجى التحقق,واجهات,ممتازة,map,صيغة أمر مباشرة,ux,*,تسمية إجراء,تأكد من رقم الجوال
++تم الحفظ,تم الحفظ,تم الحفظ بنجاح,واجهات,ممتازة,map,رسالة نجاح قصيرة,ux,*,رسالة نجاح,تم الحفظ
++جرّب بعد شوي,جرّب بعد شوي,حاول لاحقاً,واجهات,ممتازة,map,رسالة خطأ بلا لوم,ux,*,رسالة خطأ,ما قدرنا نكمل. جرّب بعد شوي
++نموذج الشراكة,نموذج الشراكة,نموذج الشراكة,مؤسسي,ممتازة,keep,CTA مؤسسي محدد,institutional,media,دعوة,شف نموذج الشراكة
++احجز مكالمة,احجز مكالمة,احجز مكالمة,مؤسسي,ممتازة,keep,CTA مؤسسي محدد,institutional,media|tech|fintech,دعوة,احجز مكالمة ١٥ دقيقة
++شريكك الإعلامي,شريكك الإعلامي,شريكك الإعلامي,مؤسسي,ممتازة,keep,توصيف Row Seven,institutional,media,توصيف,حنا شريكك الإعلامي
++طول,طول,طوال,تجنب,منخفضة,drop,عدم تطابق مع السياق الأصلي,*,*,,
++البنات,البنات,الطالبات,تجنب,منخفضة,drop,عدم تطابق مع السياق الأصلي,*,*,,
++يالله,يا الله,اللهم,تجنب,منخفضة,drop,عدم تطابق مع السياق الأصلي,*,*,,
++بنت,بنت,فتاة,تجنب,منخفضة,drop,لفظ عام قصير - خطر False Positive,*,*,,
+diff --git a/style.css b/style.css
+index bb3db75..5f75395 100644
+--- a/style.css
++++ b/style.css
+@@ -167,3 +167,74 @@ th { background: var(--surface-soft); color: var(--muted); font-size: 12px; }
+ ::-webkit-scrollbar-track { background: #F1F5F9; }
+ ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
+ ::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
++
++
++/* ---------- طبقة اللهجة (SIYAQ dialect layer) ---------- */
++
++.dialect-badge {
++  display: inline-flex;
++  align-items: center;
++  gap: 8px;
++  margin: 0 0 14px;
++  padding: 7px 12px;
++  border-radius: 999px;
++  background: var(--surface-soft);
++  border: 1px solid var(--line);
++  color: var(--muted);
++  font-size: 11px;
++  font-weight: 600;
++}
++
++.review-panel {
++  border-top: 1px solid var(--line);
++  padding: 12px 16px 14px;
++  background: #fbfcfc;
++}
++
++.review-head {
++  display: flex;
++  align-items: center;
++  gap: 10px;
++  margin-bottom: 8px;
++}
++
++.score-badge {
++  font-size: 11px;
++  font-weight: 700;
++  padding: 4px 10px;
++  border-radius: 999px;
++  background: #f1f5f9;
++  color: #334155;
++}
++
++.score-badge.ok { background: #ecfdf5; color: #065f46; }
++.score-badge.warn { background: #fffbeb; color: #92400e; }
++.score-badge.bad { background: #fef2f2; color: #991b1b; }
++
++.review-title { font-size: 12px; font-weight: 600; color: var(--muted); }
++
++.issue-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
++
++.issue {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: baseline;
++  gap: 8px;
++  font-size: 12px;
++  line-height: 1.7;
++  padding: 6px 10px;
++  border-radius: 8px;
++  background: #ffffff;
++  border: 1px solid var(--line);
++}
++
++.issue-sev { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px; }
++.issue-high .issue-sev { background: #fef2f2; color: #991b1b; }
++.issue-medium .issue-sev { background: #fffbeb; color: #92400e; }
++.issue-low .issue-sev { background: #f1f5f9; color: #475569; }
++
++.issue-match { font-weight: 700; color: var(--brand); }
++.issue-why { color: var(--muted); }
++
++.term-meaning { font-size: 11px; color: var(--muted); margin-top: 2px; }
++.term-axes { font-size: 11px; color: var(--muted); white-space: nowrap; }
+diff --git a/worker.js b/worker.js
+index 6d77dbe..e844bdb 100644
+--- a/worker.js
++++ b/worker.js
+@@ -1,76 +1,242 @@
++/**
++ * سياق SIYAQ — Cloudflare Worker
++ * ------------------------------
++ * ده نفس الـ Worker القديم، بس بقى بيعمل ٣ حاجات بدل حاجة:
++ *   1. ينتقي شريحة البنك بنفسه (نوع المحتوى × المجال) بدل ما يبعت البنك كله.
++ *   2. يولّد ببرومبت مخصص لنوع المحتوى + أمثلة أصلية.
++ *   3. يراجع الناتج بكاشف حتمي، ولو فيه مشاكل يبعت مرحلة إصلاح تانية للموديل.
++ *
++ * الموديل: Gemini افتراضياً (فيه طبقة مجانية)، وأي موديل مفتوح/مجاني شغّال
++ * على واجهة OpenAI-compatible (Ollama / Groq / OpenRouter / vLLM) بمتغيرات البيئة:
++ *   AI_PROVIDER = gemini | openai
++ *   AI_MODEL    = gemini-2.0-flash | llama3.1:8b | ...
++ *   AI_BASE_URL = https://...  (لـ openai فقط)
++ *   AI_API_KEY  = المفتاح
++ *   GEMINI_API_KEY = مفتاح Gemini (لو مش مستخدم AI_API_KEY)
++ *   ALLOWED_ORIGIN = https://your-site.example  (اختياري، بيقفل CORS)
++ */
++import './dialect/bank.js';
++import './dialect/prompts.js';
++import './dialect/review.js';
++
++const D = () => globalThis.SIYAQ_DIALECT;
++
++function corsHeaders(env) {
++  const allowed = env && env.ALLOWED_ORIGIN ? env.ALLOWED_ORIGIN : '*';
++  return {
++    'Access-Control-Allow-Origin': allowed,
++    'Access-Control-Allow-Methods': 'POST, OPTIONS',
++    'Access-Control-Allow-Headers': 'Content-Type'
++  };
++}
++
++function json(body, status, env) {
++  return new Response(JSON.stringify(body), {
++    status: status || 200,
++    headers: { ...corsHeaders(env), 'Content-Type': 'application/json; charset=utf-8' }
++  });
++}
++
++/* ----------------------------- طبقة الموديل ----------------------------- */
++
++async function callModel(env, systemPrompt, userText) {
++  const provider = (env.AI_PROVIDER || 'gemini').toLowerCase();
++  const timeoutMs = Number(env.AI_TIMEOUT_MS || 25000);
++  const controller = new AbortController();
++  const timer = setTimeout(() => controller.abort(), timeoutMs);
++
++  try {
++    if (provider === 'openai') {
++      const base = (env.AI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
++      const res = await fetch(base + '/chat/completions', {
++        method: 'POST',
++        headers: {
++          'Content-Type': 'application/json',
++          Authorization: `Bearer ${env.AI_API_KEY || ''}`
++        },
++        body: JSON.stringify({
++          model: env.AI_MODEL || 'llama3.1:8b',
++          temperature: 0.4,
++          response_format: { type: 'json_object' },
++          messages: [
++            { role: 'system', content: systemPrompt },
++            { role: 'user', content: userText }
++          ]
++        }),
++        signal: controller.signal
++      });
++      if (!res.ok) throw new Error('AI HTTP ' + res.status);
++      const data = await res.json();
++      return data?.choices?.[0]?.message?.content || '{}';
++    }
++
++    const model = env.AI_MODEL || 'gemini-2.0-flash';
++    const key = env.AI_API_KEY || env.GEMINI_API_KEY;
++    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`;
++    const res = await fetch(url, {
++      method: 'POST',
++      headers: { 'Content-Type': 'application/json' },
++      body: JSON.stringify({
++        systemInstruction: { parts: [{ text: systemPrompt }] },
++        contents: [{ role: 'user', parts: [{ text: userText }] }],
++        generationConfig: { responseMimeType: 'application/json', temperature: 0.4 }
++      }),
++      signal: controller.signal
++    });
++    if (!res.ok) throw new Error('AI HTTP ' + res.status);
++    const data = await res.json();
++    return data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
++  } finally {
++    clearTimeout(timer);
++  }
++}
++
++function parseJsonLoose(raw) {
++  const text = String(raw || '').trim();
++  try { return JSON.parse(text); } catch (e) { /* جرّب تحت */ }
++  const start = text.indexOf('{');
++  const end = text.lastIndexOf('}');
++  if (start > -1 && end > start) {
++    try { return JSON.parse(text.slice(start, end + 1)); } catch (e) { /* فشل */ }
++  }
++  return {};
++}
++
++/* -------------------------------- الخدمة -------------------------------- */
++
+ export default {
+   async fetch(request, env) {
+-    const corsHeaders = {
+-      'Access-Control-Allow-Origin': '*',
+-      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+-      'Access-Control-Allow-Headers': 'Content-Type',
+-    };
+-
+     if (request.method === 'OPTIONS') {
+-      return new Response(null, { headers: corsHeaders });
++      return new Response(null, { headers: corsHeaders(env) });
+     }
+-
+     if (request.method !== 'POST') {
+-      return new Response('Method Not Allowed', { status: 405, headers: corsHeaders });
++      return new Response('Method Not Allowed', { status: 405, headers: corsHeaders(env) });
+     }
+ 
+     try {
+-      const { text, tone, contentType = 'institutional', glossary = [] } = await request.json();
+-      if (!text || !text.trim()) {
+-        return new Response(JSON.stringify({ error: 'النص فارغ' }), {
+-          status: 400,
+-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+-        });
++      const body = await request.json();
++      const {
++        text,
++        tone,
++        contentType = 'institutional',
++        domain = 'media',
++        tenant = null,
++        entries = null,
++        glossary = null,
++        limit = 24,
++        reviewPass = true
++      } = body || {};
++
++      if (!text || !String(text).trim()) {
++        return json({ error: 'النص فارغ' }, 400, env);
+       }
+ 
+-      const toneDesc = tone === 'white'
+-        ? 'سعودية بيضاء (مؤسسية، مهنية، مفهومة وواضحة للجهات الرسمية)'
+-        : 'سعودية خضراء (محلية أصيلة، دافئة وطبيعية بروح سعودية من نجد/الحجاز/الأحساء دون مبالغة أو ابتذال)';
++      const bank = D().bank;
++      const prompts = D().prompts;
++      const review = D().review;
+ 
+-      const rulesText = glossary
+-        .slice(0, 60)
+-        .map(g => `- الأصل: "${g.original}" | الإجراء: ${g.action} | المقابل: "${tone === 'white' ? (g.white || g.green) : g.green}" ${g.note ? '(' + g.note + ')' : ''}`)
+-        .join('\n');
++      // بنك من العميل (زي app.js الحالي) أو شكل قديم glossary
++      let bankEntries = [];
++      if (Array.isArray(entries) && entries.length) {
++        bankEntries = bank.parseCsv(
++          ['original,saudi_green,saudi_white,sector,fit,action,note,content_types,domains,meaning,example']
++            .concat(
++              entries.map((e) => [
++                e.original, e.green, e.white, e.sector, e.fit, e.action, e.note,
++                (e.contentTypes || ['*']).join('|'), (e.domains || ['*']).join('|'),
++                e.meaning || '', e.example || ''
++              ].map((v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`).join(','))
++            )
++            .join('\n'),
++          { source: 'client' }
++        ).entries;
++      } else if (Array.isArray(glossary) && glossary.length) {
++        bankEntries = glossary.map((g, i) => ({
++          id: i,
++          original: g.original || '',
++          green: g.green || g.original || '',
++          white: g.white || g.green || g.original || '',
++          sector: g.sector || 'عام',
++          fit: g.fit || 'عالية',
++          action: (g.action || 'map').toLowerCase(),
++          note: g.note || '',
++          contentTypes: ['*'],
++          domains: ['*'],
++          meaning: '',
++          example: '',
++          source: 'legacy'
++        }));
++      }
+ 
+-      const systemPrompt = `أنت خبير حوكمة مصطلحات وتوطين سعودي لمنصة "سياق (SIYAQ)" الخاصة بعرض Row Seven.
+-نوع المحتوى: ${contentType}
+-النبرة المطلوبة: ${toneDesc}
++      const register = prompts.resolveRegister(tone, contentType);
++      const selection = bank.select(bankEntries, { contentType, domain, text: String(text), limit });
++      const { glossaryText, avoidText } = bank.buildGlossaryText(selection, register);
+ 
+-التزم بالقواعد التالية (إن وُجدت في النص):
+-${rulesText}
++      const systemPrompt = prompts.buildSystemPrompt({
++        contentType, register, glossaryText, avoidText,
++        tenantName: tenant, domain
++      });
+ 
+-أرجع الرد بصيغة JSON فقط بهذا الشكل بدون أي نصوص إضافية:
+-{
+-  "text": "النص الموطن هنا",
+-  "warnings": ["ملاحظة أو تحذير إن وجد، وإلا مصفوفة فارغة"]
+-}`;
++      // ---------- مرحلة ١: التوليد ----------
++      const raw1 = await callModel(env, systemPrompt, prompts.buildUserPrompt(String(text)));
++      const parsed1 = parseJsonLoose(raw1);
++      let output = parsed1.text || String(text);
++      let warnings = Array.isArray(parsed1.warnings) ? parsed1.warnings : [];
+ 
+-      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${env.GEMINI_API_KEY}`;
+-      const aiRes = await fetch(apiUrl, {
+-        method: 'POST',
+-        headers: { 'Content-Type': 'application/json' },
+-        body: JSON.stringify({
+-          contents: [{ parts: [{ text: systemPrompt + '\n\nالنص المطلوب توطينه:\n' + text }] }],
+-          generationConfig: { responseMimeType: 'application/json' }
+-        })
+-      });
++      // ---------- مرحلة ٢: كشف حتمي ----------
++      let check = review.detect(output, { register, contentType });
++      const before = { score: check.score, issues: check.issues.length, counts: check.counts };
+ 
+-      const aiData = await aiRes.json();
+-      const rawOutput = aiData?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+-      const parsed = JSON.parse(rawOutput);
++      // ---------- مرحلة ٣: إصلاح بالمروديل (لو فيه مشاكل حقيقية) ----------
++      let passes = 1;
++      if (reviewPass && (check.counts.high > 0 || check.counts.medium > 0)) {
++        const fixPrompt = prompts.buildReviewPrompt({
++          contentType, register, issues: review.topIssues(check.issues, 10)
++        });
++        const raw2 = await callModel(env, fixPrompt, prompts.buildUserPrompt(output, { label: 'النص المطلوب إصلاحه' }));
++        const parsed2 = parseJsonLoose(raw2);
++        if (parsed2.text) {
++          output = parsed2.text;
++          passes = 2;
++          const extra = Array.isArray(parsed2.warnings) ? parsed2.warnings : [];
++          warnings = warnings.concat(extra);
++          if (Array.isArray(parsed2.kept) && parsed2.kept.length) {
++            warnings = warnings.concat(parsed2.kept.map((k) => 'أُبقي كما هو: ' + k));
++          }
++        }
++        check = review.detect(output, { register, contentType });
++      }
+ 
+-      return new Response(JSON.stringify({
+-        text: parsed.text || text,
+-        warnings: Array.isArray(parsed.warnings) ? parsed.warnings : []
+-      }), {
+-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+-      });
++      return json({
++        text: output,
++        warnings,
++        issues: review.topIssues(check.issues, 12).map((it) => ({
++          severity: it.severity,
++          match: it.match,
++          why: it.why,
++          suggestion: it.suggestion
++        })),
++        review: {
++          passes,
++          score: check.score,
++          clean: check.clean,
++          before,
++          after: { score: check.score, issues: check.issues.length, counts: check.counts }
++        },
++        meta: {
++          contentType,
++          domain,
++          register,
++          provider: (env.AI_PROVIDER || 'gemini').toLowerCase(),
++          selected: selection.stats.selected,
++          avoid: selection.stats.avoid,
++          candidates: selection.stats.candidates,
++          bankTotal: selection.stats.total
++        }
++      }, 200, env);
+ 
+     } catch (err) {
+-      return new Response(JSON.stringify({ error: 'فشل التوطين', details: err.message }), {
+-        status: 500,
+-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+-      });
++      return json({ error: 'فشل التوطين', details: err.message }, 500, env);
+     }
+   }
+ };

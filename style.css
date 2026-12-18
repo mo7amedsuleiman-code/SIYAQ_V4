@@ -167,3 +167,74 @@ th { background: var(--surface-soft); color: var(--muted); font-size: 12px; }
 ::-webkit-scrollbar-track { background: #F1F5F9; }
 ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
 ::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+
+
+/* ---------- طبقة اللهجة (SIYAQ dialect layer) ---------- */
+
+.dialect-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.review-panel {
+  border-top: 1px solid var(--line);
+  padding: 12px 16px 14px;
+  background: #fbfcfc;
+}
+
+.review-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.score-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.score-badge.ok { background: #ecfdf5; color: #065f46; }
+.score-badge.warn { background: #fffbeb; color: #92400e; }
+.score-badge.bad { background: #fef2f2; color: #991b1b; }
+
+.review-title { font-size: 12px; font-weight: 600; color: var(--muted); }
+
+.issue-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+
+.issue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.7;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid var(--line);
+}
+
+.issue-sev { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px; }
+.issue-high .issue-sev { background: #fef2f2; color: #991b1b; }
+.issue-medium .issue-sev { background: #fffbeb; color: #92400e; }
+.issue-low .issue-sev { background: #f1f5f9; color: #475569; }
+
+.issue-match { font-weight: 700; color: var(--brand); }
+.issue-why { color: var(--muted); }
+
+.term-meaning { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.term-axes { font-size: 11px; color: var(--muted); white-space: nowrap; }

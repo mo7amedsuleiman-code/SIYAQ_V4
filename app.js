@@ -29,19 +29,70 @@
   };
 
   const BASE_RULES = [
-    { id: 1001, original: 'موبايل', green: 'جوال', white: 'جوال', sector: 'أساسيات', fit: 'نعم', action: 'map', source: 'system', note: '' },
-    { id: 1002, original: 'إزاي', green: 'كيف', white: 'كيف', sector: 'أساسيات', fit: 'نعم', action: 'map', source: 'system', note: '' },
-    { id: 1003, original: 'إيه', green: 'وش', white: 'ما', sector: 'أساسيات', fit: 'نعم', action: 'map', source: 'system', note: '' },
-    { id: 1004, original: 'كام', green: 'كم', white: 'كم', sector: 'أساسيات', fit: 'نعم', action: 'map', source: 'system', note: '' },
-    { id: 1005, original: 'أهلاً بيك', green: 'حياك الله', white: 'حياك الله', sector: 'تحية ورد', fit: 'نعم', action: 'map', source: 'system', note: '' },
-    { id: 1006, original: 'دلوقتي', green: 'الحين', white: 'الآن', sector: 'CTA', fit: 'نعم', action: 'map', source: 'system', note: '' },
-    { id: 1007, original: 'نضمن', green: 'نخطط وننتج ونشغّل', white: 'نخطط وننتج ونشغّل', sector: 'تجنب', fit: 'عالية', action: 'review', source: 'system', note: 'تجنب الوعود غير المثبتة' },
-    { id: 1008, original: 'أفضل', green: 'قد المقام', white: 'مناسب', sector: 'تجنب', fit: 'عالية', action: 'review', source: 'system', note: 'تجنب التفضيل المطلق بلا دليل' },
-    { id: 1009, original: 'خصم حصري', green: 'عرض واضح ومحدد', white: 'عرض محدد', sector: 'تجنب', fit: 'عالية', action: 'review', source: 'system', note: 'تجنب المبالغة في العروض' }
+    { id: 1001, original: 'موبايل', green: 'جوال', white: 'جوال', sector: 'أساسيات', fit: 'نعم', action: 'map', source: 'system', note: '', contentTypes: ['*'], domains: ['*'] },
+    { id: 1002, original: 'إزاي', green: 'كيف', white: 'كيف', sector: 'أساسيات', fit: 'نعم', action: 'map', source: 'system', note: '', contentTypes: ['*'], domains: ['*'] },
+    { id: 1003, original: 'إيه', green: 'وش', white: 'ما', sector: 'أساسيات', fit: 'نعم', action: 'map', source: 'system', note: '', contentTypes: ['*'], domains: ['*'] },
+    { id: 1004, original: 'كام', green: 'كم', white: 'كم', sector: 'أساسيات', fit: 'نعم', action: 'map', source: 'system', note: '', contentTypes: ['*'], domains: ['*'] },
+    { id: 1005, original: 'أهلاً بيك', green: 'حياك الله', white: 'حياك الله', sector: 'تحية ورد', fit: 'نعم', action: 'map', source: 'system', note: '', contentTypes: ['*'], domains: ['*'] },
+    { id: 1006, original: 'دلوقتي', green: 'الحين', white: 'الآن', sector: 'CTA', fit: 'نعم', action: 'map', source: 'system', note: '', contentTypes: ['*'], domains: ['*'] },
+    { id: 1007, original: 'نضمن', green: 'نخطط وننتج ونشغّل', white: 'نخطط وننتج ونشغّل', sector: 'تجنب', fit: 'عالية', action: 'review', source: 'system', note: 'تجنب الوعود غير المثبتة', contentTypes: ['*'], domains: ['*'] },
+    { id: 1008, original: 'أفضل', green: 'قد المقام', white: 'مناسب', sector: 'تجنب', fit: 'عالية', action: 'review', source: 'system', note: 'تجنب التفضيل المطلق بلا دليل', contentTypes: ['*'], domains: ['*'] },
+    { id: 1009, original: 'خصم حصري', green: 'عرض واضح ومحدد', white: 'عرض محدد', sector: 'تجنب', fit: 'عالية', action: 'review', source: 'system', note: 'تجنب المبالغة في العروض', contentTypes: ['*'], domains: ['*'] }
   ];
 
   let lexicon = [...BASE_RULES];
   let csvLoadedCount = 0;
+  let nextId = 10000;
+
+  // ---------------- طبقة اللهجة (dialect/) ----------------
+  // bank    : انتقاء المفردات (نوع المحتوى × المجال)
+  // prompts : برومبت لكل نوع محتوى + النبرة
+  // review  : كاشف الفصحى واللهجات التانية
+  const DIALECT = window.SIYAQ_DIALECT || {};
+  let tenants = null;        // dialect/tenants.json
+  let activeTenant = null;   // شريحة الجهة الحالية
+
+  const SEV_LABEL = { high: 'خطأ', medium: 'تنبيه', low: 'ملاحظة' };
+
+  function bankModule() { return DIALECT.bank || null; }
+  function promptModule() { return DIALECT.prompts || null; }
+  function reviewModule() { return DIALECT.review || null; }
+
+  function currentSectorLabel() {
+    return $('loginSector')?.value || 'Row Seven — إعلام ومؤسسات';
+  }
+
+  function currentTenant() {
+    if (!tenants || !tenants.tenants) return null;
+    const key = (tenants.sectorAliases || {})[currentSectorLabel()];
+    if (!key || !tenants.tenants[key]) return null;
+    return Object.assign({ key }, tenants.tenants[key]);
+  }
+
+  function tenantSlice() { return activeTenant || currentTenant(); }
+
+  function currentDomain() {
+    const t = tenantSlice();
+    return (t && t.domains && t.domains[0]) || 'media';
+  }
+
+  function currentContentType() {
+    return $('contentType')?.value || 'institutional';
+  }
+
+  function currentRegister(tone) {
+    const p = promptModule();
+    if (tone === 'green' || tone === 'white') return tone;
+    const t = tenantSlice();
+    if (t && t.register) return t.register;
+    return p ? p.resolveRegister(tone, currentContentType()) : 'green';
+  }
+
+  function bankLimit() {
+    const t = tenantSlice();
+    return (tenants && tenants.defaults && tenants.defaults.limit) || (t && t.limit) || 24;
+  }
+
   const $ = (id) => document.getElementById(id);
 
   function setHidden(el, hidden) {
@@ -67,6 +118,8 @@
   }
 
   function parseCsvRow(line) {
+    const b = bankModule();
+    if (b) return b.parseRow(line);
     const result = [];
     let current = '';
     let inQuotes = false;
@@ -81,33 +134,21 @@
   }
 
   function mergeCsvText(text, sourceLabel = 'custom') {
-    const clean = String(text || '').replace(/^\uFEFF/, '');
-    const lines = clean.split(/\r?\n/).filter((l) => l.trim() !== '');
+    const b = bankModule();
+    if (!b) return { imported: 0, dropped: 0 };
+
+    const { entries, dropped } = b.parseCsv(text, { source: sourceLabel });
     let imported = 0;
-    let dropped = 0;
 
-    for (let i = 1; i < lines.length; i++) {
-      const [original, green, white, sector, fit, action, note] = parseCsvRow(lines[i]);
-      const normalizedAction = (action || 'map').toLowerCase();
-      if (!original) continue;
-      if (normalizedAction === 'drop') { dropped++; continue; }
-
-      const existingIdx = lexicon.findIndex((item) => item.original === original);
-      const record = {
-        id: existingIdx > -1 ? lexicon[existingIdx].id : (Date.now() + i),
-        original,
-        green: green || original,
-        white: white || green || original,
-        sector: sector || 'عام',
-        fit: fit || 'عالية',
-        action: normalizedAction,
-        note: note || '',
-        source: sourceLabel
-      };
-      if (existingIdx > -1) lexicon[existingIdx] = record;
-      else lexicon.unshift(record);
+    entries.forEach((entry) => {
+      const existingIdx = lexicon.findIndex((item) => item.original === entry.original);
+      if (existingIdx > -1) {
+        lexicon[existingIdx] = Object.assign({}, entry, { id: lexicon[existingIdx].id });
+      } else {
+        lexicon.unshift(Object.assign({}, entry, { id: nextId++ }));
+      }
       imported++;
-    }
+    });
 
     csvLoadedCount += imported;
     setCsvBadge(`ملحق CSV: ${imported} مفردة`, 'ok');
@@ -115,31 +156,91 @@
     return { imported, dropped };
   }
 
+  // بيحمّل بنك سياق (محورين) + الملحق القديم، والاتنين بيتدمجوا في نفس القاموس
   async function loadExternalLexicon() {
     if (window.location.protocol === 'file:') {
       setCsvBadge('ملحق CSV: استخدم استيراد CSV محلياً', 'warn');
       return;
     }
-    try {
-      const res = await fetch('siyaq-lexicon.csv', { cache: 'no-store' });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const csvText = await res.text();
-      const { imported, dropped } = mergeCsvText(csvText, 'custom');
-      showToast(`تم تحميل siyaq-lexicon.csv (${imported} مفردة / استبعاد ${dropped})`);
-    } catch {
+    const files = [
+      { name: 'siyaq-bank.csv', source: 'seed' },
+      { name: 'siyaq-lexicon.csv', source: 'custom' }
+    ];
+    let imported = 0;
+    let dropped = 0;
+    let loaded = 0;
+
+    for (const file of files) {
+      try {
+        const res = await fetch(file.name, { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const result = mergeCsvText(await res.text(), file.source);
+        imported += result.imported;
+        dropped += result.dropped;
+        loaded++;
+      } catch (e) {
+        // الملف مش موجود — عادي، بنكمل بالباقي
+      }
+    }
+
+    if (loaded) {
+      setCsvBadge(`البنك: ${lexicon.length} مفردة`, 'ok');
+      showToast(`تم تحميل البنك (${imported} مفردة / استبعاد ${dropped})`);
+    } else {
       setCsvBadge('ملحق CSV: غير محمّل (استخدم استيراد CSV)', 'warn');
     }
   }
 
+  async function loadTenants() {
+    if (window.location.protocol === 'file:') return;
+    try {
+      const res = await fetch('dialect/tenants.json', { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      tenants = await res.json();
+      renderContentTypeOptions();
+    } catch (e) {
+      tenants = null;
+    }
+  }
+
+  // كل جهة بتشوف أنواع المحتوى اللي تخصها بس
+  function renderContentTypeOptions() {
+    const sel = $('contentType');
+    const p = promptModule();
+    if (!sel || !p) return;
+
+    const t = tenantSlice();
+    const allowed = (t && t.contentTypes && t.contentTypes.length)
+      ? t.contentTypes
+      : p.listContentTypes();
+    const current = sel.value;
+
+    sel.innerHTML = '';
+    allowed.forEach((key) => {
+      const opt = document.createElement('option');
+      opt.value = key;
+      opt.textContent = p.getProfile(key).label;
+      sel.appendChild(opt);
+    });
+
+    const fallback = (t && t.defaultContentType && allowed.indexOf(t.defaultContentType) > -1)
+      ? t.defaultContentType
+      : allowed[0];
+    sel.value = allowed.indexOf(current) > -1 ? current : fallback;
+  }
+
   function enterWorkspace() {
     const email = ($('loginEmail')?.value || 'row7@siyaq.sa').trim();
-    const sector = $('loginSector')?.value || 'Row Seven — إعلام ومؤسسات';
+    const sector = currentSectorLabel();
     if ($('userEmailDisplay')) $('userEmailDisplay').textContent = email;
     if ($('userSectorDisplay')) $('userSectorDisplay').textContent = sector;
     setHidden($('authScreen'), true);
     setHidden($('mainApp'), false);
     window.location.hash = '#workspace';
+    activeTenant = currentTenant();
+    renderContentTypeOptions();
     renderLexicon();
+    renderDialectBadge();
   }
 
   function logoutWorkspace() {
@@ -165,26 +266,118 @@
     setHidden(bar, false);
   }
 
+  function selectSlice(raw) {
+    const b = bankModule();
+    if (!b) return { glossary: [], avoid: [], stats: { selected: 0 } };
+    return b.select(lexicon, {
+      contentType: currentContentType(),
+      domain: currentDomain(),
+      text: raw,
+      limit: bankLimit()
+    });
+  }
+
   function applyLocalRules(raw, tone) {
+    const b = bankModule();
+    const register = currentRegister(tone);
+    const selection = selectSlice(raw);
+
+    if (b) {
+      const result = b.applyLocalRules(raw, selection, register);
+      return Object.assign({}, result, { selection });
+    }
+
+    // سلوك احتياطي لو طبقة اللهجة مش محمّلة
     let out = raw;
     const replacements = [];
     const reviews = [];
-    const ordered = [...lexicon].sort((a, b) => (b.original || '').length - (a.original || '').length);
-
-    ordered.forEach((item) => {
-      if (!item.original || !out.includes(item.original)) return;
-      if (item.action === 'map') {
-        const replacement = tone === 'white' ? (item.white || item.green) : item.green;
-        if (replacement && replacement !== item.original) {
-          out = out.split(item.original).join(replacement);
-          replacements.push(`${item.original} ← ${replacement}`);
+    [...lexicon]
+      .sort((a, b2) => (b2.original || '').length - (a.original || '').length)
+      .forEach((item) => {
+        if (!item.original || !out.includes(item.original)) return;
+        if (item.action === 'map') {
+          const replacement = tone === 'white' ? (item.white || item.green) : item.green;
+          if (replacement && replacement !== item.original) {
+            out = out.split(item.original).join(replacement);
+            replacements.push(`${item.original} ← ${replacement}`);
+          }
+        } else if (item.action === 'review') {
+          reviews.push(`${item.original}${item.note ? ' (' + item.note + ')' : ''}`);
         }
-      } else if (item.action === 'review') {
-        reviews.push(`${item.original}${item.note ? ' (' + item.note + ')' : ''}`);
-      }
-    });
+      });
+    return { text: out, replacements, reviews, selection };
+  }
 
-    return { text: out, replacements, reviews };
+  function renderDialectBadge(selection) {
+    const el = $('dialectBadge');
+    if (!el) return;
+    const sel = selection || (bankModule() ? bankModule().select(lexicon, {
+      contentType: currentContentType(), domain: currentDomain(), text: '', limit: bankLimit()
+    }) : null);
+    if (!sel) { setHidden(el, true); return; }
+    const t = tenantSlice();
+    const p = promptModule();
+    const typeLabel = p ? p.getProfile(currentContentType()).label : currentContentType();
+    el.textContent = `الشريحة: ${sel.stats.selected} مفردة · ${typeLabel} × ${currentDomain()}`;
+    el.title = t ? `الجهة: ${t.name}` : '';
+    setHidden(el, false);
+  }
+
+  // لوحة المراجعة: بتعرض اللي الكاشف لقاه في الناتج
+  function renderReview(result) {
+    const box = $('reviewPanel');
+    if (!box) return;
+    box.innerHTML = '';
+
+    if (!result) { setHidden(box, true); return; }
+
+    const issues = result.issues || [];
+    const score = typeof result.score === 'number' ? result.score : null;
+
+    const head = document.createElement('div');
+    head.className = 'review-head';
+
+    const badge = document.createElement('span');
+    badge.className = 'score-badge ' + (score == null ? '' : score >= 85 ? 'ok' : score >= 60 ? 'warn' : 'bad');
+    badge.textContent = score == null ? 'مراجعة' : `لهجة ${score}/100`;
+    head.appendChild(badge);
+
+    const title = document.createElement('span');
+    title.className = 'review-title';
+    title.textContent = issues.length
+      ? `${issues.length} ملاحظة على اللهجة`
+      : 'ما فيه ملاحظات على اللهجة';
+    head.appendChild(title);
+    box.appendChild(head);
+
+    if (issues.length) {
+      const ul = document.createElement('ul');
+      ul.className = 'issue-list';
+      issues.slice(0, 8).forEach((it) => {
+        const li = document.createElement('li');
+        li.className = 'issue issue-' + (it.severity || 'low');
+
+        const sev = document.createElement('span');
+        sev.className = 'issue-sev';
+        sev.textContent = SEV_LABEL[it.severity] || it.severity || '';
+
+        const match = document.createElement('span');
+        match.className = 'issue-match';
+        match.textContent = '«' + it.match + '»';
+
+        const why = document.createElement('span');
+        why.className = 'issue-why';
+        why.textContent = it.why + (it.suggestion ? ' ← ' + it.suggestion : '');
+
+        li.appendChild(sev);
+        li.appendChild(match);
+        li.appendChild(why);
+        ul.appendChild(li);
+      });
+      box.appendChild(ul);
+    }
+
+    setHidden(box, false);
   }
 
   async function runLocalization(matchedKey = null) {
@@ -196,16 +389,28 @@
     if (!raw) {
       if ($('resultBox')) $('resultBox').textContent = 'اكتب نصاً أو اختر مثالاً من الأعلى.';
       setHidden($('appliedTermsBar'), true);
+      renderReview(null);
       return;
     }
 
+    const contentType = currentContentType();
+    const domain = currentDomain();
+    const register = currentRegister(tone);
+    const tenantName = (tenantSlice() || {}).name || currentSectorLabel();
+    const selection = selectSlice(raw);
+    renderDialectBadge(selection);
+
+    // سيناريوهات معتمدة (زي الأول) — بس بقت بتتفحص بالكاشف كمان
     const detectedKey = matchedKey || Object.keys(EXAMPLES).find((k) => EXAMPLES[k].source.trim() === raw);
     if (detectedKey) {
       const ex = EXAMPLES[detectedKey];
-      if ($('resultBox')) $('resultBox').textContent = tone === 'green' ? ex.green : ex.white;
+      const text = tone === 'green' ? ex.green : ex.white;
+      if ($('resultBox')) $('resultBox').textContent = text;
       if ($('engineStatus')) $('engineStatus').textContent = 'سيناريو معتمد';
       if (ex.warnings.length) setNotesBar('ملاحظات «تجنب»: ' + ex.warnings.join(' • '), false);
       else setNotesBar('تم تطبيق السيناريو المعتمد بدون ملاحظات.', true);
+      const r = reviewModule();
+      renderReview(r ? r.detect(text, { register, contentType }) : null);
       return;
     }
 
@@ -220,8 +425,11 @@
           body: JSON.stringify({
             text: raw,
             tone,
-            contentType: $('contentType')?.value || 'institutional',
-            glossary: lexicon
+            contentType,
+            domain,
+            tenant: tenantName,
+            entries: lexicon,
+            limit: bankLimit()
           })
         });
         if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -229,16 +437,27 @@
         if (!data || !data.text) throw new Error('Empty response');
 
         if ($('resultBox')) $('resultBox').textContent = data.text;
-        if ($('engineStatus')) $('engineStatus').textContent = 'محرك AI + حوكمة';
+        const passes = data.review && data.review.passes > 1;
+        if ($('engineStatus')) {
+          $('engineStatus').textContent = passes ? 'محرك AI + مراجعة' : 'محرك AI + حوكمة';
+        }
+
         const warns = Array.isArray(data.warnings) ? data.warnings : [];
         if (warns.length) setNotesBar('ملاحظات AI: ' + warns.join(' • '), false);
         else setNotesBar('تم التوطين عبر محرك AI مع تطبيق قواعد القاموس.', true);
+
+        renderReview({
+          score: data.review ? data.review.score : null,
+          issues: data.issues || []
+        });
         return;
       } catch (err) {
         const local = applyLocalRules(raw, tone);
         if ($('resultBox')) $('resultBox').textContent = local.text;
         if ($('engineStatus')) $('engineStatus').textContent = 'قواعد محلية (Fallback)';
         setNotesBar('تعذر الاتصال بمحرك AI — تم التحويل تلقائياً للقواعد المحلية.', false);
+        const r = reviewModule();
+        renderReview(r ? r.detect(local.text, { register, contentType }) : null);
         return;
       } finally {
         if (btn) btn.disabled = false;
@@ -259,8 +478,11 @@
       const hint = !apiReady && mode === 'hybrid'
         ? ' (لتفعيل الذكاء الاصطناعي، ضع رابط Cloudflare Worker في API_URL داخل app.js)'
         : '';
-      setNotesBar('0 استبدال في القواعد المحلية.' + hint, true);
+      setNotesBar('0 استبدال في الشريحة المنتقاة.' + hint, true);
     }
+
+    const r = reviewModule();
+    renderReview(r ? r.detect(local.text, { register, contentType }) : null);
   }
 
   function renderLexicon() {
@@ -275,24 +497,69 @@
       const okSrc = src === 'all' || item.source === src;
       const okAct = act === 'all' || item.action === act;
       const okQ = !q ||
-        item.original.toLowerCase().includes(q) ||
+        (item.original || '').toLowerCase().includes(q) ||
         (item.green || '').toLowerCase().includes(q) ||
         (item.white || '').toLowerCase().includes(q) ||
-        (item.sector || '').toLowerCase().includes(q);
+        (item.sector || '').toLowerCase().includes(q) ||
+        (item.meaning || '').toLowerCase().includes(q);
       return okSrc && okAct && okQ;
     });
 
     const actionLabel = { map: 'استبدال', keep: 'إبقاء', review: 'مراجعة' };
-    tbody.innerHTML = rows.map((item) => `
-      <tr>
-        <td><strong>${item.original}</strong></td>
-        <td style="color:var(--brand);font-weight:600;">${item.green}</td>
-        <td>${item.white}</td>
-        <td>${item.sector}</td>
-        <td><span class="pill pill-${item.action || 'map'}">${actionLabel[item.action] || item.action}</span></td>
-        <td style="text-align:left;"><button type="button" class="btn-delete" data-del="${item.id}">حذف</button></td>
-      </tr>
-    `).join('');
+    tbody.innerHTML = '';
+
+    rows.forEach((item) => {
+      const tr = document.createElement('tr');
+
+      const cell = (text, style) => {
+        const td = document.createElement('td');
+        td.textContent = text == null ? '' : text;
+        if (style) td.setAttribute('style', style);
+        return td;
+      };
+
+      const first = document.createElement('td');
+      const strong = document.createElement('strong');
+      strong.textContent = item.original || '';
+      first.appendChild(strong);
+      if (item.meaning) {
+        const small = document.createElement('div');
+        small.className = 'term-meaning';
+        small.textContent = item.meaning;
+        first.appendChild(small);
+      }
+      tr.appendChild(first);
+
+      tr.appendChild(cell(item.green, 'color:var(--brand);font-weight:600;'));
+      tr.appendChild(cell(item.white));
+      tr.appendChild(cell(item.sector));
+
+      const axes = document.createElement('td');
+      const types = (item.contentTypes || ['*']).join(' · ');
+      const domains = (item.domains || ['*']).join(' · ');
+      axes.className = 'term-axes';
+      axes.textContent = `${types} / ${domains}`;
+      tr.appendChild(axes);
+
+      const actionTd = document.createElement('td');
+      const pill = document.createElement('span');
+      pill.className = 'pill pill-' + (item.action || 'map');
+      pill.textContent = actionLabel[item.action] || item.action;
+      actionTd.appendChild(pill);
+      tr.appendChild(actionTd);
+
+      const delTd = document.createElement('td');
+      delTd.setAttribute('style', 'text-align:left;');
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn-delete';
+      delBtn.dataset.del = item.id;
+      delBtn.textContent = 'حذف';
+      delTd.appendChild(delBtn);
+      tr.appendChild(delTd);
+
+      tbody.appendChild(tr);
+    });
   }
 
   window.siyaqEnter = enterWorkspace;
@@ -351,8 +618,17 @@
     const white = ($('termWhite')?.value || '').trim() || green;
     const sector = $('termSector')?.value || 'عام';
     const action = $('termAction')?.value || 'map';
+    const scope = $('termScope')?.value || 'type';
     if (!original || !green) return;
-    lexicon.unshift({ id: Date.now(), original, green, white, sector, fit: 'عالية', action, note: '', source: 'custom' });
+
+    // نطاق المصطلح: النوع الحالي / النوع والمجال / الكل
+    const contentTypes = scope === 'all' ? ['*'] : [currentContentType()];
+    const domains = scope === 'all' || scope === 'type' ? ['*'] : [currentDomain()];
+
+    lexicon.unshift({
+      id: nextId++, original, green, white, sector, fit: 'عالية', action, note: '',
+      contentTypes, domains, meaning: '', example: '', source: 'custom'
+    });
     if ($('termOriginal')) $('termOriginal').value = '';
     if ($('termGreen')) $('termGreen').value = '';
     if ($('termWhite')) $('termWhite').value = '';
@@ -374,7 +650,21 @@
   $('filterSource')?.addEventListener('change', renderLexicon);
   $('filterAction')?.addEventListener('change', renderLexicon);
 
+  // تغيير نوع المحتوى بيعيد انتقاء الشريحة ويعيد التوطين
+  $('contentType')?.addEventListener('change', () => {
+    renderDialectBadge();
+    if (($('sourceText')?.value || '').trim()) runLocalization();
+  });
+
+  // تغيير الجهة (القطاع) بيعيد ضبط أنواع المحتوى المتاحة
+  $('loginSector')?.addEventListener('change', () => {
+    activeTenant = currentTenant();
+    renderContentTypeOptions();
+    renderDialectBadge();
+    renderLexicon();
+  });
+
   if (window.location.hash === '#workspace') enterWorkspace();
   renderLexicon();
-  loadExternalLexicon();
+  loadTenants().then(loadExternalLexicon);
 })();

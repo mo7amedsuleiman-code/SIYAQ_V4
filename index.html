@@ -169,6 +169,8 @@
           <button id="localizeBtn" type="button" class="btn-primary">توطين النص</button>
         </div>
 
+        <div id="dialectBadge" class="dialect-badge hidden"></div>
+
         <div class="examples-row">
           <span class="examples-label">أمثلة جاهزة:</span>
           <button type="button" class="chip" data-ex="1">1. Row Seven (شراكة)</button>
@@ -196,6 +198,7 @@
             </div>
             <div id="resultBox" class="result-body">النتيجة ستظهر هنا.</div>
             <div id="appliedTermsBar" class="notes-bar hidden"></div>
+            <div id="reviewPanel" class="review-panel hidden"></div>
           </div>
         </div>
       </div>
@@ -232,6 +235,7 @@
                 <th>سعودية خضراء</th>
                 <th>سعودية بيضاء</th>
                 <th>التصنيف</th>
+                <th>النوع × المجال</th>
                 <th>الإجراء</th>
                 <th style="text-align:left;">حذف</th>
               </tr>
@@ -272,6 +276,14 @@
         </select>
       </div>
       <div class="field">
+        <label for="termScope">النطاق</label>
+        <select id="termScope">
+          <option value="type">نوع المحتوى الحالي</option>
+          <option value="type_domain">النوع + المجال الحالي</option>
+          <option value="all">كل الأنواع والمجالات</option>
+        </select>
+      </div>
+      <div class="field">
         <label for="termAction">الإجراء</label>
         <select id="termAction">
           <option value="map">استبدال تلقائي (map)</option>
@@ -287,6 +299,11 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
+
+  <!-- طبقة اللهجة: بنك الكلمات + برومبت لكل نوع محتوى + كاشف اللهجة -->
+  <script src="dialect/bank.js"></script>
+  <script src="dialect/prompts.js"></script>
+  <script src="dialect/review.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
