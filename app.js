@@ -653,7 +653,6 @@
   // تغيير نوع المحتوى بيعيد انتقاء الشريحة ويعيد التوطين
   $('contentType')?.addEventListener('change', () => {
     renderDialectBadge();
-    if (($('sourceText')?.value || '').trim()) runLocalization();
   });
 
   // تغيير الجهة (القطاع) بيعيد ضبط أنواع المحتوى المتاحة
