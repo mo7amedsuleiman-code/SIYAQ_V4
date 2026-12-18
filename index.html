@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>سياق | SIYAQ — حوكمة المصطلحات والتوطين</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <section id="authScreen" class="auth-shell">
+    <div class="auth-pane">
+      <div class="brand">
+        <div class="mascot-stage" aria-hidden="true">
+          <div class="mascot-spinner">
+            <!-- وجه 1: روبوت بهودي وسماعات -->
+            <div class="mascot-face mascot-face--hoodie">
+              <svg viewBox="0 0 64 64" fill="none">
+                <rect x="10" y="16" width="6" height="20" rx="3" fill="#334155"/>
+                <rect x="48" y="16" width="6" height="20" rx="3" fill="#334155"/>
+                <path d="M16 20C16 11 48 11 48 20" stroke="#1e293b" stroke-width="4.5" stroke-linecap="round"/>
+                <rect x="17" y="15" width="30" height="23" rx="9" fill="#ffffff" stroke="#0f172a" stroke-width="2.4"/>
+                <rect x="21" y="19" width="22" height="15" rx="6" fill="#0f172a"/>
+                <path d="M25 26C26.5 23.5 29.5 23.5 31 26" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M33 26C34.5 23.5 37.5 23.5 39 26" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M29 30.5C30.5 32 33.5 32 35 30.5" stroke="#fbbf24" stroke-width="2" stroke-linecap="round"/>
+                <path d="M15 58V44C15 40.5 20 38 32 38C44 38 49 40.5 49 44V58Z" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+                <path d="M25 39L32 45L39 39" stroke="#475569" stroke-width="2" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <!-- وجه 2: روبوت بزي سعودي (شماغ وثوب) -->
+            <div class="mascot-face mascot-face--saudi">
+              <svg viewBox="0 0 64 64" fill="none">
+                <path d="M13 22C13 11 51 11 51 22L55 47C50 45 47 41 46 36L43 22H21L18 36C17 41 14 45 9 47L13 22Z" fill="#ffffff" stroke="#b91c1c" stroke-width="2.2"/>
+                <path d="M15 17L49 23M14 23L50 17" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="3 2" opacity="0.85"/>
+                <rect x="20" y="17" width="24" height="20" rx="7" fill="#0f172a"/>
+                <path d="M25 26C26.5 23.5 29.5 23.5 31 26" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M33 26C34.5 23.5 37.5 23.5 39 26" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M29 31C30.5 32.5 33.5 32.5 35 31" stroke="#fbbf24" stroke-width="2" stroke-linecap="round"/>
+                <path d="M17 58V42C17 39.5 23 38 32 38C41 38 47 39.5 47 42V58Z" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/>
+                <line x1="32" y1="39" x2="32" y2="57" stroke="#cbd5e1" stroke-width="1.6"/>
+              </svg>
+            </div>
+          </div>
+        </div>
+        <div>
+          <strong style="font-size:20px;color:var(--brand);">سياق</strong>
+          <span class="brand-sub">SIYAQ</span>
+        </div>
+      </div>
+
+      <div class="auth-card">
+        <h1>حياك الله في سياق</h1>
+        <p>مساحة عمل جاهزة لعرض Row Seven بمحرك توطين هجين (AI + قواعد حوكمة CSV).</p>
+
+        <div class="field">
+          <label for="loginEmail">البريد الإلكتروني</label>
+          <input id="loginEmail" type="email" value="row7@siyaq.sa" dir="ltr">
+        </div>
+
+        <div class="field">
+          <label for="loginSector">الحساب / القطاع</label>
+          <select id="loginSector">
+            <option value="Row Seven — إعلام ومؤسسات">Row Seven — إعلام ومؤسسات</option>
+            <option value="تقنية وبرمجيات">تقنية وبرمجيات</option>
+            <option value="تجارة إلكترونية">تجارة إلكترونية</option>
+          </select>
+        </div>
+
+        <button id="enterBtn" type="button" class="btn-primary" onclick="if(window.siyaqEnter) window.siyaqEnter();">دخول مساحة العمل ←</button>
+      </div>
+
+      <div style="font-size:12px;color:#94a3b8;">© 2026 سياق SIYAQ</div>
+    </div>
+
+    <div class="auth-hero">
+      <h2>لهجة سعودية أصيلة</h2>
+      <p>نضبط المصطلح والنبرة من نجد للحجاز للأحساء حسب جمهورك ... هرجة ترفع البراند، ما تنزله!</p>
+    </div>
+  </section>
+
+  <section id="mainApp" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="brandHomeBtn" type="button" class="topbar-brand btn-ghost" style="border:0;background:transparent;padding:0;color:var(--brand);font-size:17px;font-weight:700;">
+          <div class="mascot-stage" aria-hidden="true">
+          <div class="mascot-spinner">
+            <!-- وجه 1: روبوت بهودي وسماعات -->
+            <div class="mascot-face mascot-face--hoodie">
+              <svg viewBox="0 0 64 64" fill="none">
+                <rect x="10" y="16" width="6" height="20" rx="3" fill="#334155"/>
+                <rect x="48" y="16" width="6" height="20" rx="3" fill="#334155"/>
+                <path d="M16 20C16 11 48 11 48 20" stroke="#1e293b" stroke-width="4.5" stroke-linecap="round"/>
+                <rect x="17" y="15" width="30" height="23" rx="9" fill="#ffffff" stroke="#0f172a" stroke-width="2.4"/>
+                <rect x="21" y="19" width="22" height="15" rx="6" fill="#0f172a"/>
+                <path d="M25 26C26.5 23.5 29.5 23.5 31 26" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M33 26C34.5 23.5 37.5 23.5 39 26" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M29 30.5C30.5 32 33.5 32 35 30.5" stroke="#fbbf24" stroke-width="2" stroke-linecap="round"/>
+                <path d="M15 58V44C15 40.5 20 38 32 38C44 38 49 40.5 49 44V58Z" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+                <path d="M25 39L32 45L39 39" stroke="#475569" stroke-width="2" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <!-- وجه 2: روبوت بزي سعودي (شماغ وثوب) -->
+            <div class="mascot-face mascot-face--saudi">
+              <svg viewBox="0 0 64 64" fill="none">
+                <path d="M13 22C13 11 51 11 51 22L55 47C50 45 47 41 46 36L43 22H21L18 36C17 41 14 45 9 47L13 22Z" fill="#ffffff" stroke="#b91c1c" stroke-width="2.2"/>
+                <path d="M15 17L49 23M14 23L50 17" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="3 2" opacity="0.85"/>
+                <rect x="20" y="17" width="24" height="20" rx="7" fill="#0f172a"/>
+                <path d="M25 26C26.5 23.5 29.5 23.5 31 26" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M33 26C34.5 23.5 37.5 23.5 39 26" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M29 31C30.5 32.5 33.5 32.5 35 31" stroke="#fbbf24" stroke-width="2" stroke-linecap="round"/>
+                <path d="M17 58V42C17 39.5 23 38 32 38C41 38 47 39.5 47 42V58Z" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/>
+                <line x1="32" y1="39" x2="32" y2="57" stroke="#cbd5e1" stroke-width="1.6"/>
+              </svg>
+            </div>
+          </div>
+        </div>
+          <span>سياق SIYAQ</span>
+        </button>
+        <nav class="nav-tabs" aria-label="التنقل الرئيسي">
+          <button id="navEditor" type="button" class="nav-btn active">محرر السياق</button>
+          <button id="navLexicon" type="button" class="nav-btn">
+            <span>بنك الكلمات</span>
+            <span id="lexiconBadge" class="badge">0</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="topbar-right">
+        <div class="session-meta">
+          <div id="userEmailDisplay" class="session-email">row7@siyaq.sa</div>
+          <div id="userSectorDisplay" class="session-sector">Row Seven — إعلام ومؤسسات</div>
+        </div>
+        <button id="logoutBtn" type="button" class="btn-ghost btn-danger-ghost">خروج</button>
+      </div>
+    </header>
+
+    <main class="container">
+      <div id="tabEditor" class="fade-in">
+        <div class="controls-card">
+          <div class="field" style="margin:0;">
+            <label for="toneSelect">النبرة</label>
+            <select id="toneSelect">
+              <option value="green">سعودية خضراء (محلية أصيلة)</option>
+              <option value="white">سعودية بيضاء (مؤسسية)</option>
+            </select>
+          </div>
+
+          <div class="field" style="margin:0;">
+            <label for="engineMode">المحرك</label>
+            <select id="engineMode">
+              <option value="hybrid">ذكي (AI + حوكمة محلية)</option>
+              <option value="local">قواعد محلية فقط (Offline)</option>
+            </select>
+          </div>
+
+          <div class="field" style="margin:0;">
+            <label for="contentType">نوع المحتوى</label>
+            <select id="contentType">
+              <option value="institutional">محتوى مؤسسي (Row Seven)</option>
+              <option value="campaigns">حملات ومنصات</option>
+              <option value="support">ردود عملاء</option>
+            </select>
+          </div>
+
+          <button id="localizeBtn" type="button" class="btn-primary">توطين النص</button>
+        </div>
+
+        <div class="examples-row">
+          <span class="examples-label">أمثلة جاهزة:</span>
+          <button type="button" class="chip" data-ex="1">1. Row Seven (شراكة)</button>
+          <button type="button" class="chip" data-ex="2">2. رد على عميل</button>
+          <button type="button" class="chip" data-ex="3">3. أسعار وخصومات</button>
+          <button type="button" class="chip" data-ex="4">4. مناسبة وطنية / رمضان</button>
+        </div>
+
+        <div class="editor-grid">
+          <div class="panel">
+            <div class="panel-head">
+              <span>النص الأصلي</span>
+              <button id="clearSourceBtn" type="button" class="btn-ghost" style="padding:4px 10px;">مسح</button>
+            </div>
+            <textarea id="sourceText" placeholder="اكتب أي جملة من عندك هنا وجرّب توطينها..."></textarea>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head emerald">
+              <span>النص النهائي</span>
+              <div style="display:flex;align-items:center;gap:10px;">
+                <span id="engineStatus" style="font-size:11px;font-weight:600;">جاهز</span>
+                <button id="copyBtn" type="button" class="btn-ghost" style="padding:4px 10px;">نسخ</button>
+              </div>
+            </div>
+            <div id="resultBox" class="result-body">النتيجة ستظهر هنا.</div>
+            <div id="appliedTermsBar" class="notes-bar hidden"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="tabLexicon" class="hidden fade-in">
+        <div class="lexicon-toolbar">
+          <div class="lexicon-filters">
+            <input id="searchLexicon" type="text" placeholder="ابحث في القاموس...">
+            <select id="filterSource">
+              <option value="all">الكل</option>
+              <option value="custom">ملحق Row7 / خاص</option>
+              <option value="system">بنك سياق</option>
+            </select>
+            <select id="filterAction">
+              <option value="all">كل الإجراءات</option>
+              <option value="map">استبدال (map)</option>
+              <option value="keep">إبقاء (keep)</option>
+              <option value="review">مراجعة (review)</option>
+            </select>
+          </div>
+          <div class="lexicon-actions">
+            <span id="csvStatusBadge" class="csv-status warn">ملحق CSV: قيد الفحص</span>
+            <input id="csvFileInput" type="file" accept=".csv,text/csv" class="hidden">
+            <button id="importCsvBtn" type="button" class="btn-ghost" style="padding:10px 14px;">استيراد CSV</button>
+            <button id="openModalBtn" type="button" class="btn-primary" style="width:auto;padding:10px 16px;">+ إضافة مصطلح</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>بدلاً من / الأصل</th>
+                <th>سعودية خضراء</th>
+                <th>سعودية بيضاء</th>
+                <th>التصنيف</th>
+                <th>الإجراء</th>
+                <th style="text-align:left;">حذف</th>
+              </tr>
+            </thead>
+            <tbody id="lexiconTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <div id="termModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>إضافة مصطلح</h3>
+        <button id="closeModalBtn" type="button" class="btn-ghost" style="padding:4px 10px;">×</button>
+      </div>
+      <div class="field">
+        <label for="termOriginal">بدلاً من / الأصل</label>
+        <input id="termOriginal" type="text" placeholder="مثال: يسعدنا الإعلان عن">
+      </div>
+      <div class="field">
+        <label for="termGreen">المقابل (سعودية خضراء)</label>
+        <input id="termGreen" type="text" placeholder="مثال: نعلن بفخر عن">
+      </div>
+      <div class="field">
+        <label for="termWhite">المقابل (سعودية بيضاء - اختياري)</label>
+        <input id="termWhite" type="text" placeholder="مثال: يسرنا الإعلان عن">
+      </div>
+      <div class="field">
+        <label for="termSector">التصنيف</label>
+        <select id="termSector">
+          <option value="أساسيات">أساسيات</option>
+          <option value="تحية ورد">تحية ورد</option>
+          <option value="CTA">CTA</option>
+          <option value="تجنب">تجنب</option>
+          <option value="عام">عام</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="termAction">الإجراء</label>
+        <select id="termAction">
+          <option value="map">استبدال تلقائي (map)</option>
+          <option value="keep">إبقاء دون استبدال (keep)</option>
+          <option value="review">تنبيه للمراجعة (review)</option>
+        </select>
+      </div>
+      <div class="modal-actions">
+        <button id="cancelModalBtn" type="button" class="btn-ghost">إلغاء</button>
+        <button id="saveTermBtn" type="button" class="btn-primary">حفظ</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>
