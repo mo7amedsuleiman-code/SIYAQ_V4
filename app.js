@@ -362,7 +362,10 @@
   function applyLocalRules(raw, tone) {
     const b = bankModule();
     const register = currentRegister(tone);
-    const selection = selectSlice(raw);
+    // الوضع المحلي بيستخدم البنك كله، مش شريحة الـ٢٤ (الشريحة للبرومبت بس)
+    const selection = b
+      ? { glossary: lexicon.filter((e) => e.action === 'map'), avoid: lexicon.filter((e) => e.action === 'review') }
+      : selectSlice(raw);
 
     if (b) {
       const result = b.applyLocalRules(raw, selection, register);
