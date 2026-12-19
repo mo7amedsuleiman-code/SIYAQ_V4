@@ -3,10 +3,10 @@
 
   const EXAMPLES = {
     1: {
-      source: 'هل الإنتاج المرئي وحده يكفي لمنشأتك؟\nنخطط وننتج ونشغّل ونوزّع.\nنحن في Row Seven شريك إعلامي للمؤسسات، نبني منصتها الإعلامية ونشغّلها، من الفكرة إلى البث المستمر.\nتعرّف على نموذج الشراكة.',
-      green: 'الفيديو لحاله يكفي منشأتك؟ ما أظن أبد.\nنخطّط، ننتج، نشغّل، ونوزّع.\nفي Row Seven حنا شريكك الإعلامي؛ نمسك منصة منشأتك ونشغّلها من الفكرة لين البث المستمر. حياك، شف نموذج الشراكة.',
-      white: 'الفيديو وحده يكفي منشأتك؟ ما أظن.\nنخطط وننتج ونشغّل ونوزّع.\nفي Row Seven نكون شريكك الإعلامي؛ نبني منصة منشأتك ونشغّلها من الفكرة إلى البث المستمر. شف نموذج الشراكة.',
-      warnings: ['راجع توفر صفحة الشراكة قبل اعتماد الدعوة (CTA).']
+      source: 'يسعدنا الإعلان عن افتتاح فرعنا الجديد في الرياض.\nنقدم خدمات استشارية متكاملة للشركات، من التخطيط إلى التنفيذ.\nفريقنا جاهز لخدمتكم من الأحد إلى الخميس.\nتواصلوا معنا لمعرفة التفاصيل.',
+      green: 'نعلن بفخر عن افتتاح فرعنا الجديد في الرياض.\nنقدّم خدمات استشارية متكاملة للشركات، من التخطيط لين التنفيذ.\nفريقنا جاهز لكم من الأحد إلى الخميس.\nكلّمنا، وبنشرح لك التفاصيل.',
+      white: 'يسرنا الإعلان عن افتتاح فرعنا الجديد في الرياض.\nنقدّم خدمات استشارية متكاملة للشركات، بدءاً من التخطيط وحتى التنفيذ.\nفريقنا في خدمتكم من الأحد إلى الخميس.\nللتواصل ومعرفة التفاصيل، يسعدنا استقبالكم.',
+      warnings: ['تحقق من مواعيد الفرع قبل النشر.']
     },
     2: {
       source: 'أهلاً بيك، حاضر ومفيش مشكلة، تسلم إيدك على رسالتك.',
@@ -54,22 +54,57 @@
 
   const SEV_LABEL = { high: 'خطأ', medium: 'تنبيه', low: 'ملاحظة' };
 
+  // أسماء المجالات بالعربي للعرض بس (المفاتيح تفضل زي ما هي)
+  const DOMAIN_LABEL = {
+    media: 'إعلام',
+    tech: 'تقنية',
+    ecommerce: 'تجارة إلكترونية',
+    retail: 'تجزئة'
+  };
+
+  const COMPANY_HINT = 'كل شركة لها ملفها: المصطلحات والنبرة وأنواع المحتوى.';
+  let activeCompany = '';   // الاسم اللي الشركة دخلت بيه
+
   function bankModule() { return DIALECT.bank || null; }
   function promptModule() { return DIALECT.prompts || null; }
   function reviewModule() { return DIALECT.review || null; }
 
-  function currentSectorLabel() {
-    return $('loginSector')?.value || 'Row Seven — إعلام ومؤسسات';
+  function domainLabel(key) {
+    return DOMAIN_LABEL[key] || key;
   }
 
-  function currentTenant() {
+  // توحيد كتابة اسم الشركة: تشكيل، همزات، تاء مربوطة، علامات، و«شركة/مؤسسة» في الأول
+  function normalizeCompany(raw) {
+    let s = String(raw || '').toLowerCase().trim();
+    s = s.replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه');
+    s = s.replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+    s = s.replace(/^(شركه|مؤسسه|موسسه|company|the)\s+/, '');
+    return s.trim();
+  }
+
+  // الاسم ← ملف. مفيش شركة متسجّلة دلوقتي، فكل الأسماء بتروح للملف العام.
+  // لما يتضاف ملف شركة في tenants.json وفي companyProfiles، بيلاقيه من غير أي تعديل هنا.
+  function resolveCompany(raw) {
     if (!tenants || !tenants.tenants) return null;
-    const key = (tenants.sectorAliases || {})[currentSectorLabel()];
-    if (!key || !tenants.tenants[key]) return null;
-    return Object.assign({ key }, tenants.tenants[key]);
+    const map = tenants.tenants;
+    const norm = normalizeCompany(raw);
+
+    const mapped = (tenants.companyProfiles || {})[norm];
+    if (mapped && map[mapped]) return Object.assign({ key: mapped }, map[mapped]);
+
+    const def = tenants.defaultTenant;
+    if (def && map[def]) return Object.assign({ key: def }, map[def]);
+    return null;
   }
 
-  function tenantSlice() { return activeTenant || currentTenant(); }
+  function currentCompanyName() {
+    return activeCompany || '';
+  }
+
+  function tenantSlice() {
+    if (activeTenant) return activeTenant;
+    return activeCompany ? resolveCompany(activeCompany) : null;
+  }
 
   function currentDomain() {
     const t = tenantSlice();
@@ -229,24 +264,69 @@
     sel.value = allowed.indexOf(current) > -1 ? current : fallback;
   }
 
-  function enterWorkspace() {
-    const email = ($('loginEmail')?.value || 'row7@siyaq.sa').trim();
-    const sector = currentSectorLabel();
-    if ($('userEmailDisplay')) $('userEmailDisplay').textContent = email;
-    if ($('userSectorDisplay')) $('userSectorDisplay').textContent = sector;
-    setHidden($('authScreen'), true);
-    setHidden($('mainApp'), false);
-    window.location.hash = '#workspace';
-    activeTenant = currentTenant();
-    renderContentTypeOptions();
-    renderLexicon();
-    renderDialectBadge();
+  function setCompanyHint(text, isError) {
+    const el = $('companyHint');
+    if (!el) return;
+    el.textContent = text;
+    el.classList.toggle('error', !!isError);
   }
 
-  function logoutWorkspace() {
-    setHidden($('mainApp'), true);
-    setHidden($('authScreen'), false);
-    history.replaceState(null, '', window.location.pathname + window.location.search);
+  function updateCompanyUI() {
+    const t = tenantSlice();
+    if ($('companyChipName')) $('companyChipName').textContent = activeCompany || '—';
+    if ($('companyChipProfile')) $('companyChipProfile').textContent = t ? (t.label || t.name || '') : '';
+  }
+
+  // الدخول باسم الشركة: الاسم بيحدد الملف، والملف بيحدد البنك وأنواع المحتوى
+  function enterCompany(raw, options) {
+    const opts = options || {};
+    const name = String(raw == null ? '' : raw).trim();
+
+    if (!name) {
+      setCompanyHint('اكتب اسم الشركة الأول.', true);
+      $('companyInput')?.focus();
+      return false;
+    }
+
+    activeCompany = name;
+    activeTenant = resolveCompany(name);
+    document.body.classList.add('is-entered');
+
+    setCompanyHint(COMPANY_HINT, false);
+    updateCompanyUI();
+    renderContentTypeOptions();
+    renderDialectBadge();
+    renderLexicon();
+
+    if (opts.scroll !== false) {
+      $('tabEditor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setTimeout(() => $('sourceText')?.focus({ preventScroll: true }), 420);
+    }
+    return true;
+  }
+
+  // الخروج من الشركة: نرجع للهيرو ونفضّي النتيجة عشان ما تفضلش نتيجة شركة تانية
+  function leaveCompany() {
+    document.body.classList.remove('is-entered');
+    activeCompany = '';
+    activeTenant = null;
+
+    if ($('resultBox')) $('resultBox').textContent = 'النتيجة ستظهر هنا.';
+    if ($('engineStatus')) $('engineStatus').textContent = 'جاهز';
+    setHidden($('appliedTermsBar'), true);
+    renderReview(null);
+    setHidden($('dialectBadge'), true);
+    setHidden($('tabLexicon'), true);
+    setHidden($('tabEditor'), false);
+    $('navEditor')?.classList.add('active');
+    $('navLexicon')?.classList.remove('active');
+    if ($('companyInput')) $('companyInput').value = '';
+    if ($('companyChipName')) $('companyChipName').textContent = '—';
+    if ($('companyChipProfile')) $('companyChipProfile').textContent = '';
+    setCompanyHint(COMPANY_HINT, false);
+
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setTimeout(() => $('companyInput')?.focus({ preventScroll: true }), 320);
   }
 
   function switchTab(tab) {
@@ -256,6 +336,8 @@
     $('navEditor')?.classList.toggle('active', !isLex);
     $('navLexicon')?.classList.toggle('active', isLex);
     if (isLex) renderLexicon();
+    const panel = isLex ? $('tabLexicon') : $('tabEditor');
+    panel?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   function setNotesBar(text, isInfo = false) {
@@ -318,8 +400,9 @@
     const t = tenantSlice();
     const p = promptModule();
     const typeLabel = p ? p.getProfile(currentContentType()).label : currentContentType();
-    el.textContent = `الشريحة: ${sel.stats.selected} مفردة · ${typeLabel} × ${currentDomain()}`;
-    el.title = t ? `الجهة: ${t.name}` : '';
+    const profile = t ? (t.label || t.name) : 'ملف عام';
+    el.textContent = `${profile} · بنك الكلمات: ${sel.stats.selected} مفردة · ${typeLabel} · ${domainLabel(currentDomain())}`;
+    el.title = activeCompany ? `الشركة: ${activeCompany}` : '';
     setHidden(el, false);
   }
 
@@ -387,7 +470,7 @@
     const btn = $('localizeBtn');
 
     if (!raw) {
-      if ($('resultBox')) $('resultBox').textContent = 'اكتب نصاً أو اختر مثالاً من الأعلى.';
+      if ($('resultBox')) $('resultBox').textContent = 'اكتب نصك أو اختر مثالاً من الأعلى.';
       setHidden($('appliedTermsBar'), true);
       renderReview(null);
       return;
@@ -396,7 +479,7 @@
     const contentType = currentContentType();
     const domain = currentDomain();
     const register = currentRegister(tone);
-    const tenantName = (tenantSlice() || {}).name || currentSectorLabel();
+    const tenantName = currentCompanyName() || (tenantSlice() || {}).name || '';
     const selection = selectSlice(raw);
     renderDialectBadge(selection);
 
@@ -406,9 +489,9 @@
       const ex = EXAMPLES[detectedKey];
       const text = tone === 'green' ? ex.green : ex.white;
       if ($('resultBox')) $('resultBox').textContent = text;
-      if ($('engineStatus')) $('engineStatus').textContent = 'سيناريو معتمد';
+      if ($('engineStatus')) $('engineStatus').textContent = 'مثال جاهز';
       if (ex.warnings.length) setNotesBar('ملاحظات «تجنب»: ' + ex.warnings.join(' • '), false);
-      else setNotesBar('تم تطبيق السيناريو المعتمد بدون ملاحظات.', true);
+      else setNotesBar('تم تطبيق المثال الجاهز بدون ملاحظات.', true);
       const r = reviewModule();
       renderReview(r ? r.detect(text, { register, contentType }) : null);
       return;
@@ -417,7 +500,7 @@
     const apiReady = mode === 'hybrid' && API_URL && !API_URL.includes('YOUR-WORKER-SUBDOMAIN');
     if (apiReady) {
       if (btn) btn.disabled = true;
-      if ($('engineStatus')) $('engineStatus').textContent = 'جاري التوطين عبر AI...';
+      if ($('engineStatus')) $('engineStatus').textContent = 'جاري الكتابة...';
       try {
         const res = await fetch(API_URL, {
           method: 'POST',
@@ -439,12 +522,12 @@
         if ($('resultBox')) $('resultBox').textContent = data.text;
         const passes = data.review && data.review.passes > 1;
         if ($('engineStatus')) {
-          $('engineStatus').textContent = passes ? 'محرك AI + مراجعة' : 'محرك AI + حوكمة';
+          $('engineStatus').textContent = passes ? 'محرك ذكي + مراجعة' : 'محرك ذكي';
         }
 
         const warns = Array.isArray(data.warnings) ? data.warnings : [];
-        if (warns.length) setNotesBar('ملاحظات AI: ' + warns.join(' • '), false);
-        else setNotesBar('تم التوطين عبر محرك AI مع تطبيق قواعد القاموس.', true);
+        if (warns.length) setNotesBar('ملاحظات المحرك: ' + warns.join(' • '), false);
+        else setNotesBar('تم عبر المحرك الذكي مع قواعد القاموس.', true);
 
         renderReview({
           score: data.review ? data.review.score : null,
@@ -454,8 +537,8 @@
       } catch (err) {
         const local = applyLocalRules(raw, tone);
         if ($('resultBox')) $('resultBox').textContent = local.text;
-        if ($('engineStatus')) $('engineStatus').textContent = 'قواعد محلية (Fallback)';
-        setNotesBar('تعذر الاتصال بمحرك AI — تم التحويل تلقائياً للقواعد المحلية.', false);
+        if ($('engineStatus')) $('engineStatus').textContent = 'قواعد محلية (احتياطي)';
+        setNotesBar('تعذر الاتصال بالمحرك الذكي — تم التحويل تلقائياً للقواعد المحلية.', false);
         const r = reviewModule();
         renderReview(r ? r.detect(local.text, { register, contentType }) : null);
         return;
@@ -562,10 +645,6 @@
     });
   }
 
-  window.siyaqEnter = enterWorkspace;
-
-  $('enterBtn')?.addEventListener('click', enterWorkspace);
-  $('logoutBtn')?.addEventListener('click', logoutWorkspace);
   $('brandHomeBtn')?.addEventListener('click', () => switchTab('editor'));
   $('navEditor')?.addEventListener('click', () => switchTab('editor'));
   $('navLexicon')?.addEventListener('click', () => switchTab('lexicon'));
@@ -650,20 +729,23 @@
   $('filterSource')?.addEventListener('change', renderLexicon);
   $('filterAction')?.addEventListener('change', renderLexicon);
 
-  // تغيير نوع المحتوى بيعيد انتقاء الشريحة ويعيد التوطين
+  // تغيير نوع المحتوى بيعيد انتقاء الشريحة
   $('contentType')?.addEventListener('change', () => {
     renderDialectBadge();
   });
 
-  // تغيير الجهة (القطاع) بيعيد ضبط أنواع المحتوى المتاحة
-  $('loginSector')?.addEventListener('change', () => {
-    activeTenant = currentTenant();
-    renderContentTypeOptions();
-    renderDialectBadge();
-    renderLexicon();
+  // الدخول باسم الشركة من الهيرو
+  $('companyForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    enterCompany($('companyInput')?.value);
   });
 
-  if (window.location.hash === '#workspace') enterWorkspace();
+  // تغيير الشركة من الهيدر
+  $('switchCompanyBtn')?.addEventListener('click', leaveCompany);
+
   renderLexicon();
-  loadTenants().then(loadExternalLexicon);
+  loadTenants().then(() => {
+    if (activeCompany) enterCompany(activeCompany, { scroll: false });
+    return loadExternalLexicon();
+  });
 })();

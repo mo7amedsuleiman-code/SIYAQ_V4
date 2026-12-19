@@ -1,0 +1,24 @@
+{
+  "version": 3,
+  "note": "البنك بيتقسّم على ملفات (tenants). كل الشركات بتدخل باسمها وبتاخد ملف «عام» دلوقتي، والاسم مجرد تعريف بيتعرض في الهيدر. مفيش شركة حقيقية متسجّلة هنا.",
+  "defaults": {
+    "register": "green",
+    "limit": 24,
+    "maxPerSector": 6
+  },
+  "defaultTenant": "general",
+
+  "_how_to_add_a_company_profile": "لإضافة ملف شركة حقيقية بعدين: (١) انسخ كتلة «general» تحت مفتاح جديد جوه tenants، مثلاً \"acme\"، وعدّل domains و contentTypes و register و label. (٢) ضيف سطر في companyProfiles: \"acme\": \"acme\". خلاص — كل اسم شركة بيدخل بيه العميل هيتحوّل لملفه بدل العام.",
+  "companyProfiles": {},
+
+  "tenants": {
+    "general": {
+      "name": "ملف عام",
+      "label": "ملف عام",
+      "domains": ["media"],
+      "contentTypes": ["institutional", "social", "support"],
+      "defaultContentType": "institutional",
+      "register": "green"
+    }
+  }
+}
