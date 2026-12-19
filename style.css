@@ -530,3 +530,303 @@ th { background: var(--surface-soft); color: var(--muted); font-size: 12px; whit
 
 .term-meaning { font-size: 11px; color: var(--muted); margin-top: 2px; }
 .term-axes { font-size: 11px; color: var(--muted); white-space: nowrap; }
+
+/* ---------- صفحة «رؤيتنا» ---------- */
+
+/* لينك رؤيتنا في الهيدر (الصفحة الرئيسية) */
+.vision-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--brand);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background .15s ease, border-color .15s ease;
+}
+.vision-link:hover { background: var(--brand-soft); border-color: #a7f3d0; }
+.vision-link-icon { width: 15px; height: 15px; color: var(--accent); flex: 0 0 15px; }
+
+/* الصفحة نفسها: خلفية غامقة ونص أبيض */
+.vision-page {
+  background-color: #062f21;
+  background-image: linear-gradient(170deg, #0b3d2e 0%, #062f21 100%);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  color: #ffffff;
+}
+
+body.vision-page .topbar .topbar-right { display: flex; }
+
+.vision-page .topbar {
+  background: rgba(8, 50, 36, 0.82);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.vision-page .vision-brand { color: #ffffff; text-decoration: none; }
+.vision-page .vision-brand .brand-sub { color: #34d399; }
+.vision-page .mascot-spinner { animation: none; }
+.vision-page .mascot-face { background: #ecfdf5; border-color: rgba(255, 255, 255, 0.3); }
+
+.vision-tag {
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffffff;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.10);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  white-space: nowrap;
+}
+
+.vision-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #ffffff;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.06);
+  white-space: nowrap;
+  transition: background .15s ease;
+}
+.vision-back:hover { background: rgba(255, 255, 255, 0.15); }
+.vision-back-icon { width: 15px; height: 15px; flex: 0 0 15px; }
+
+.vision-main { flex: 1 1 auto; }
+
+.vision-col {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 84px 24px 110px;
+}
+
+.vision-section + .vision-section {
+  margin-top: 64px;
+  padding-top: 64px;
+  border-top: 1px solid rgba(255, 255, 255, 0.10);
+}
+
+.vision-section h1 {
+  margin: 0 0 28px;
+  font-size: clamp(34px, 4.6vw, 60px);
+  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.vision-section h2 {
+  margin: 0 0 20px;
+  font-size: clamp(23px, 2.4vw, 30px);
+  line-height: 1.5;
+  font-weight: 700;
+}
+
+.vision-section p {
+  margin: 0;
+  font-size: 18px;
+  line-height: 2;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.vision-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 26px;
+}
+
+.vision-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.vision-num {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffffff;
+  margin-top: 3px;
+}
+
+.vision-item {
+  font-size: 18px;
+  line-height: 1.95;
+  color: rgba(255, 255, 255, 0.82);
+}
+.vision-item strong { color: #ffffff; font-weight: 700; }
+
+@media (max-width: 720px) {
+  .vision-link { padding: 6px 10px; font-size: 12px; }
+  .vision-link-icon { width: 13px; height: 13px; flex-basis: 13px; }
+
+  .vision-page .topbar { flex-wrap: nowrap; padding: 6px 12px; }
+  .vision-page .topbar-left { flex: 0 1 auto; justify-content: flex-start; gap: 10px; }
+  body.vision-page .topbar .topbar-right { flex: 0 0 auto; display: flex; }
+  .vision-tag { font-size: 12px; padding: 5px 10px; }
+  .vision-back { font-size: 12px; padding: 7px 11px; }
+
+  .vision-col { padding: 44px 20px 76px; }
+  .vision-section + .vision-section { margin-top: 44px; padding-top: 44px; }
+  .vision-section h1 { font-size: 33px; line-height: 1.35; margin-bottom: 22px; }
+  .vision-section h2 { font-size: 22px; margin-bottom: 16px; }
+  .vision-section p { font-size: 16.5px; line-height: 1.95; }
+  .vision-list { gap: 20px; }
+  .vision-list li { gap: 12px; }
+  .vision-num { flex-basis: 30px; width: 30px; height: 30px; font-size: 14px; }
+  .vision-item { font-size: 16.5px; line-height: 1.95; }
+}
+
+/* ---------- مودال «رؤيتنا» ---------- */
+
+.vision-link { cursor: pointer; line-height: 1.4; }
+
+.vision-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.vision-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(1, 10, 7, 0.86);
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+}
+
+.vision-modal-card {
+  position: relative;
+  width: 100%;
+  max-width: 760px;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(170deg, #14583f 0%, #0a3527 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 22px;
+  box-shadow: 0 40px 110px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+}
+
+.vision-modal-close {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 2;
+  width: 38px;
+  height: 38px;
+  padding: 0 0 2px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.10);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 22px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background .15s ease;
+}
+.vision-modal-close:hover { background: rgba(255, 255, 255, 0.22); }
+
+.vision-modal-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 58px 46px 46px;
+}
+
+.vision-col--modal {
+  position: relative;
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 0 22px 0 0;
+}
+.vision-col--modal::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  right: 0;
+  width: 3px;
+  height: 64px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.10) 100%);
+}
+
+.vision-modal .vision-section h1 { font-size: clamp(26px, 3vw, 38px); line-height: 1.35; margin-bottom: 20px; }
+.vision-modal .vision-section h2 { font-size: clamp(20px, 1.9vw, 26px); margin-bottom: 14px; }
+.vision-modal .vision-section p { font-size: 16.5px; line-height: 1.95; }
+.vision-modal .vision-section + .vision-section { margin-top: 34px; padding-top: 34px; }
+.vision-modal .vision-list { gap: 18px; }
+.vision-modal .vision-item { font-size: 16.5px; line-height: 1.9; }
+.vision-modal .vision-num { flex: 0 0 30px; width: 30px; height: 30px; font-size: 14px; }
+
+body.vision-open { overflow: hidden; }
+
+@media (max-width: 720px) {
+  .vision-modal { padding: 10px; }
+  .vision-modal-card { max-height: 95vh; border-radius: 18px; }
+  .vision-modal-scroll { padding: 54px 18px 30px; }
+  .vision-col--modal { padding-right: 18px; }
+  .vision-modal .vision-section h1 { font-size: 27px; line-height: 1.35; }
+  .vision-modal .vision-section h2 { font-size: 20px; }
+  .vision-modal .vision-section p { font-size: 15.5px; }
+  .vision-modal .vision-item { font-size: 15.5px; }
+  .vision-modal .vision-section + .vision-section { margin-top: 26px; padding-top: 26px; }
+  .vision-modal-close { top: 10px; left: 10px; width: 34px; height: 34px; font-size: 20px; }
+}
+
+/* لوجو سياق جوه المودال، كأنه هو صاحب الاقتباس */
+.vision-modal-head {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 26px 24px 0;
+}
+
+.vision-modal-logo { display: inline-flex; align-items: center; gap: 10px; color: #ffffff; }
+.vision-modal-logo .mascot-stage { width: 46px; height: 46px; flex: 0 0 46px; }
+.vision-modal-logo .mascot-spinner { animation: none; }
+.vision-modal-logo .mascot-face { border-radius: 12px; background: #ecfdf5; border-color: rgba(255, 255, 255, 0.3); }
+.vision-modal-logo .mascot-face svg { width: 38px; height: 38px; }
+.vision-modal-logo .brand-name { font-size: 20px; font-weight: 700; }
+.vision-modal-logo .brand-sub { color: #34d399; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; }
+
+.vision-modal-rule { width: 100%; height: 1px; background: rgba(255, 255, 255, 0.14); }
+
+.vision-modal-scroll { padding-top: 40px; }
+
+@media (max-width: 720px) {
+  .vision-modal-head { padding: 20px 16px 0; gap: 12px; }
+  .vision-modal-logo .mascot-stage { width: 38px; height: 38px; flex-basis: 38px; }
+  .vision-modal-logo .mascot-face svg { width: 31px; height: 31px; }
+  .vision-modal-logo .brand-name { font-size: 17px; }
+  .vision-modal-scroll { padding-top: 30px; }
+}

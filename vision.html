@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>رؤيتنا | سياق SIYAQ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="vision-page">
+
+  <header class="topbar vision-topbar">
+    <div class="topbar-left">
+      <a class="topbar-brand vision-brand" href="index.html">
+        <div class="mascot-stage" aria-hidden="true">
+          <div class="mascot-spinner">
+            <div class="mascot-face mascot-face--hoodie">
+              <svg viewBox="0 0 64 64" fill="none">
+                <rect x="10" y="16" width="6" height="20" rx="3" fill="#334155"/>
+                <rect x="48" y="16" width="6" height="20" rx="3" fill="#334155"/>
+                <path d="M16 20C16 11 48 11 48 20" stroke="#1e293b" stroke-width="4.5" stroke-linecap="round"/>
+                <rect x="17" y="15" width="30" height="23" rx="9" fill="#ffffff" stroke="#0f172a" stroke-width="2.4"/>
+                <rect x="21" y="19" width="22" height="15" rx="6" fill="#0f172a"/>
+                <path d="M25 26C26.5 23.5 29.5 23.5 31 26" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M33 26C34.5 23.5 37.5 23.5 39 26" stroke="#f59e0b" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M29 30.5C30.5 32 33.5 32 35 30.5" stroke="#fbbf24" stroke-width="2" stroke-linecap="round"/>
+                <path d="M15 58V44C15 40.5 20 38 32 38C44 38 49 40.5 49 44V58Z" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+                <path d="M25 39L32 45L39 39" stroke="#475569" stroke-width="2" stroke-linejoin="round"/>
+              </svg>
+            </div>
+          </div>
+        </div>
+        <span class="brand-name">سياق</span>
+        <span class="brand-sub">SIYAQ</span>
+      </a>
+
+      <span class="vision-tag">رؤيتنا</span>
+    </div>
+
+    <div class="topbar-right">
+      <a class="vision-back" href="index.html">
+        <svg class="vision-back-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>رجوع للمحرر</span>
+      </a>
+    </div>
+  </header>
+
+  <main class="vision-main">
+    <article class="vision-col">
+
+      <section class="vision-section vision-section--lead">
+        <h1>كل المحتوى صار شبه بعضه</h1>
+        <p>مع الذكاء الاصطناعي، صار كل واحد يقدر يكتب أي شي. والنتيجة إن كل الشركات بدأت تتكلم بنفس الكلمات، بنفس النبرة، بنفس التراكيب. المحتوى صار مصنوع، مو مكتوب.</p>
+      </section>
+
+      <section class="vision-section">
+        <h2>الهوية ما تصنعها الأوامر</h2>
+        <p>الهوية شي أعمق من كلمات. هي الكلمات اللي تستخدمها شركتك وما تستخدمها، النبرة اللي تعرفها لعملائك، والمصطلح اللي تقوله بطريقتك إنت. هذي ما تطلع من موديل عام.</p>
+      </section>
+
+      <section class="vision-section">
+        <h2>سياق يبني طبقة الهوية</h2>
+        <p>نبني لكل شركة معجمها الخاص، ونبرتها، وأنواع محتواها. وبعدها الذكاء الاصطناعي يكتب — لكن بلسان الشركة، مو بلسان الماكينة.</p>
+      </section>
+
+      <section class="vision-section">
+        <h2>ثلاث طبقات، شركة واحدة</h2>
+        <ol class="vision-list">
+          <li>
+            <span class="vision-num" aria-hidden="true">١</span>
+            <span class="vision-item"><strong>المعجم</strong> — كل شركة لها كلماتها. «خصم» عند شركة، «تخفيض» عند غيرها.</span>
+          </li>
+          <li>
+            <span class="vision-num" aria-hidden="true">٢</span>
+            <span class="vision-item"><strong>النبرة</strong> — خضراء محلية أصيلة، أو بيضاء مؤسسية. تختار، ونلتزم.</span>
+          </li>
+          <li>
+            <span class="vision-num" aria-hidden="true">٣</span>
+            <span class="vision-item"><strong>نوع المحتوى</strong> — سوشيال ميديا، محتوى مؤسسي، رد عميل. كل واحد له قواعده.</span>
+          </li>
+        </ol>
+      </section>
+
+      <section class="vision-section vision-section--last">
+        <h2>الهدف</h2>
+        <p>إن القارئ ما يحس إن النص مكتوب بآلة. يحس إنه من شركة تعرف نفسها.</p>
+      </section>
+
+    </article>
+  </main>
+
+  <script>
+    /* نرجّع اسم الشركة للمحرر لو جاي من هناك */
+    (function () {
+      var name = '';
+      try { name = (new URLSearchParams(location.search).get('company') || '').trim(); } catch (e) { name = ''; }
+      if (!name) return;
+      var href = 'index.html?company=' + encodeURIComponent(name);
+      document.querySelectorAll('a.vision-back, a.vision-brand').forEach(function (a) { a.href = href; });
+    })();
+  </script>
+
+</body>
+</html>
