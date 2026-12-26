@@ -1,5 +1,5 @@
 (function () {
-  const API_URL = 'https://siyaq.mo7amedsuleiman.workers.dev';
+  const API_URL = 'https://siyaq-v4.mo7amedsuleiman.workers.dev';
 
   const EXAMPLES = {
     1: {
